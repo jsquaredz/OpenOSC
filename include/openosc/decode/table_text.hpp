@@ -8,12 +8,14 @@ namespace openosc::decoding {
 //   Table row "M TTTTTTTTT IIII DDDDDDDDDDDDDDDDDDDD SSSS": the selection marker '>', the time (one unit for
 //   the whole record, in the header; from the trigger, or from the record's start "t0" when it was not
 //   triggered), ID, DATA (cut with '~': mono_12 has no '…'; '+' first for a CONT segment) and the status
-//   code (plan §4.3: ok PE FE BRK NAK STF CRC ACK FRM CHK SYN LEN? CUT ? and N/C NOT CHECKED, CONT, Fs?,
+//   code (plan §4.3: ok PE FE BRK NAK STF CRC ACK FRM CHK SYN TIM LEN? CUT ? and N/C NOT CHECKED, CONT, Fs?, EXC,
 //   EVT> TRUNCATED). CAN records with a 29-bit ID take 8 ID and 16 DATA characters. An ISO CAN FD
 //   frame's DATA starts with FD (no BRS) / FB (BRS), 'e' added for a recessive ESI ("FBe 11 22").
 //   Detail: one event whole, line by line (indices, time, Fs, the edges' uncertainty, flags, the
 //   protocol's fields, the levels used, the result's quality in full, every element in HEX and ASCII, eight a line: a 64-byte FD frame
-//   takes eight). CAN frames are read through protocols::CanFdView only: format, ID, BRS/ESI/RRS/res
+//   takes eight; a DMX512 packet's first row describes the whole packet: its length, points, the flags of
+//   all its rows and every slot, its CONT rows' too). CAN
+//   frames are read through protocols::CanFdView only: format, ID, BRS/ESI/RRS/res
 //   (an FD frame has no RTR), both rates, the CRC whole (CRC-15/17/21 in 4/5/6 digits), the stuff count
 //   and where the reception stopped.
 //   Info: the state and the counters of the result on show.
@@ -41,8 +43,12 @@ public:
     static bool error(const DecodeEvent &event); // An error code (not ok, CONT, ?, N/C, LEN?, Fs?).
     // Wave + annotations: a short label of event `index` (cut to its frame by the strip): an error's
     // code, else the event's ID or first element ("48", "50W", "ID12", "123", "BRK"); an ISO CAN FD
-    // frame its ID, mark and data length ("123 FB 64B").
-    static void label(const ResultSet &set, unsigned index, char *out, unsigned capacity);
+    // frame its ID, mark and data length ("123 FB 64B"). A UART group lists its whole values within
+    // `columns` characters, '~' right after the last one shown when some are left out ("48 65~"; "~"
+    // when not even one fits with it): never a value cut short.
+    static void label(const ResultSet &set, unsigned index, char *out, unsigned capacity, unsigned columns = Capacity - 1);
+    // Element `k` of event `index` in HEX, in its event's own digits ("48", "1FF" for 9 bits); "" without one.
+    static void value(const ResultSet &set, unsigned index, unsigned k, char *out, unsigned capacity);
     // The counters a result line shows, besides the result itself.
     struct Counters {
         uint32_t recordsPerSecondX10 = 0, ageMs = 0, skipped = 0;

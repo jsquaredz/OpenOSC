@@ -17,7 +17,7 @@ template <class T, size_t N> unsigned indexOf(T value, const T (&choices)[N]) {
 Kind Controls::kind(unsigned row) const {
     switch (row) {
     case PeakHold: case Glow: case Visible: case Invert: case TimeCursors: case VoltageCursors:
-    case FftDc: case FftFullRate: case SquareGrid: return Kind::Toggle;
+    case FftDc: case FftFullRate: case FftThd: case SquareGrid: return Kind::Toggle;
     case Pan: case Gain: case Position: case CursorAX: case CursorBX: case CursorAY: case CursorBY: case CounterPpm: return Kind::Number;
     case CenterTrigger: case Reference: case Clear: return Kind::Action;
     default: return Kind::Choice;
@@ -56,6 +56,8 @@ TextId Controls::nameId(unsigned row) const {
     case FftScale: return T::ControlsFftScale;
     case FftDc: return T::ControlsFftRemoveDc;
     case FftFullRate: return T::ControlsFftFullRate;
+    case FftAverages: return T::ControlsFftAverages;
+    case FftThd: return T::ControlsFftThd;
     case CounterSource: return T::ControlsCounterSource;
     case CounterAverage: return T::ControlsCounterAverage;
     case CounterDecimals: return T::ControlsCounterDecimals;
@@ -80,8 +82,9 @@ void Controls::name(unsigned row, char *text, size_t capacity) const {
 unsigned Controls::choices(unsigned row) const {
     switch (row) {
     case Section: return unsigned(Group::Count);
-    case Channel: case FftSource: case FftScale: case CounterEstimate: case CounterTimed: case MathCoupling: return 2;
-    case View: case GridStyle: case Average: case FftWindow: return 4;
+    case Channel: case FftScale: case CounterEstimate: case CounterTimed: case MathCoupling: return 2;
+    case FftSource: return 1U + enabled[0] + enabled[1];
+    case View: case GridStyle: case Average: case FftWindow: case FftAverages: return 4;
     case TraceStyle: case MathTrace: case TraceInterpolation: case SampleReduction: case CounterSource: case CounterAverage: return 3;
     case CounterDecimals: return 1 + CounterOptions::MaximumDecimals - CounterOptions::MinimumDecimals + 1; // Auto, 2..6.
     case Persistence: return sizeof Persistences / sizeof *Persistences;
@@ -108,7 +111,9 @@ unsigned Controls::choice(unsigned row) const {
     case MathCoupling: return o.mathView.removeDc;
     case SampleReduction: return unsigned(o.reduction);
     case TraceInterpolation: return unsigned(o.interpolation);
-    case FftSource: return o.spectrum.channel;
+    case FftSource:
+        if (!o.showsSpectrum() || (!enabled[0] && !enabled[1])) return 0;
+        return enabled[0] && enabled[1] ? view.number(o.spectrum.channel) : 1;
     case FftWindow: return unsigned(o.spectrum.window);
     case FftScale: return unsigned(o.spectrum.scale);
     case PeakHold: return o.peakHold;
@@ -119,6 +124,8 @@ unsigned Controls::choice(unsigned row) const {
     case VoltageCursors: return o.cursors.voltage;
     case FftDc: return o.spectrum.removeDc;
     case FftFullRate: return o.spectrum.fullRate;
+    case FftAverages: return indexOf(o.spectrum.averages, Averages);
+    case FftThd: return o.spectrum.thd;
     case CounterSource: return o.counter.source;
     case CounterAverage: return o.counter.average == 1 ? 0 : o.counter.average == 3 ? 1 : 2;
     case CounterEstimate: return o.counter.estimate;
@@ -141,7 +148,11 @@ void Controls::choiceName(unsigned row, unsigned i, char *text, size_t capacity)
     const auto take = [&](const T *names, unsigned n) { i18n::copy(text, capacity, i < n ? names[i] : T::Count); };
     switch (row) {
     case Section: i18n::copy(text, capacity, groupId(i)); break;
-    case Channel: case FftSource: std::snprintf(text, capacity, "CH%u", view.number(i)); break;
+    case Channel: std::snprintf(text, capacity, "CH%u", view.number(i)); break;
+    case FftSource:
+        if (i && i < choices(row)) std::snprintf(text, capacity, "CH%u", view.number(fftInput(i)));
+        else i18n::copy(text, capacity, i ? T::Count : T::Off);
+        break;
     case CounterSource: // Off, then each input by its on-screen number.
         if (i == 1 || i == 2) std::snprintf(text, capacity, "CH%u", view.number(i - 1));
         else i18n::copy(text, capacity, i ? T::Count : T::Off);
@@ -165,13 +176,20 @@ void Controls::choiceName(unsigned row, unsigned i, char *text, size_t capacity)
         break;
     case CounterEstimate: take(estimates, 2); break;
     case CounterTimed: take(timings, 2); break;
-    case Persistence:
+    case Persistence: {
+        const auto autoDensity = [](const ChannelOptions &channel) { return channel.graded() && !channel.hasDensityDuration(); };
         if (i < choices(row) && Persistences[i] == InfinitePersistence) i18n::copy(text, capacity, T::ControlsInfinite);
         // A graded channel (GitHub #85) keeps its density for the persistence, or this with none.
-        else if (i == 0 && options.graded()) i18n::format<T::ControlsOffDensity>(text, capacity, i18n::Integer(long(Options::DensityHistoryMs / 1000U)));
+        else if (i == 0 && options.graded() && (autoDensity(options.channels[0]) || autoDensity(options.channels[1])))
+            i18n::format<T::ControlsOffDensity>(text, capacity, i18n::Integer(long(Options::DensityHistoryMs / 1000U)));
         else std::snprintf(text, capacity, "%u ms", i < choices(row) ? Persistences[i] : options.persistenceMs);
         break;
+    }
     case Average: std::snprintf(text, capacity, "%u", i < choices(row) ? Averages[i] : options.averaging); break;
+    case FftAverages: // Off, then the frame counts.
+        if (i && i < choices(row)) std::snprintf(text, capacity, "%u", Averages[i]);
+        else i18n::copy(text, capacity, i ? T::Count : T::Off);
+        break;
     case GridBrightness: // A value between the steps (choices()) as it is.
         std::snprintf(text, capacity, "%u%%", i < choices(row) ? Brightness::percent(i, Brightness::LowestGrid) : options.gridBrightness);
         break;

@@ -16,7 +16,7 @@ constexpr int TagWidth = 11; // "a" or "b": textWidth 7 plus the tag box's 4 (Pa
 constexpr int Captions[] = {137, 142, 166, 168}, Lows[] = {24, 48, 55, 58}, Highs[] = {45, 52, 59}, Linear[] = {30, 46, 59};
 
 bool meetsAny(const SpectrumLabels &l, const LabelBox &tag) {
-    for (const auto *box : {&l.caption, &l.low, &l.high, &l.top, &l.bottom})
+    for (const auto *box : {&l.caption, &l.low, &l.high, &l.top, &l.bottom, &l.thd})
         if (tag.overlaps(*box)) return true;
     return false;
 }
@@ -31,8 +31,9 @@ void sweep(const SpectrumLabels &l, int width, int height) {
         TEST_ASSERT_FALSE_MESSAGE(meetsAny(l, {p.x, p.y, TagWidth}), where);
         TEST_ASSERT_TRUE_MESSAGE(p.x >= 0 && p.x <= w - 14, where);
         // Never above the row asked for (under its line), inside the plot.
-        TEST_ASSERT_TRUE_MESSAGE(p.y >= y && p.y + LabelBox::Height <= height, where);
-        if (!meetsAny(l, {w - 14, y, TagWidth})) TEST_ASSERT_EQUAL_INT_MESSAGE(y, p.y, where); // Only a label moves a clear tag.
+        TEST_ASSERT_TRUE_MESSAGE(p.y >= l.noteRows && p.y + LabelBox::Height <= height, where);
+        if (l.thd.empty()) TEST_ASSERT_TRUE_MESSAGE(p.y >= y, where);
+        if (y >= l.noteRows && !meetsAny(l, {w - 14, y, TagWidth})) TEST_ASSERT_EQUAL_INT_MESSAGE(y, p.y, where);
     }
 }
 } // namespace
@@ -91,6 +92,24 @@ void test_scale_ends_clear_each_other_on_short_plots() {
     for (int height : {60, 76})
         for (bool dbfs : {true, false})
             sweep(SpectrumLabels::of(151, height, 133, 24, 48, dbfs, 46), 151, height);
+}
+
+void test_headings_and_level_cursors_clear_the_visible_note() {
+    constexpr int noteRows = 14;
+    const auto normal = SpectrumLabels::of(300, 156, 142, 24, 52, true, 0);
+    const auto withNote = SpectrumLabels::of(300, 156, 142, 24, 52, true, 0, noteRows);
+    TEST_ASSERT_EQUAL_INT(normal.caption.y + noteRows, withNote.caption.y);
+    TEST_ASSERT_EQUAL_INT(normal.low.y + noteRows, withNote.low.y);
+    TEST_ASSERT_EQUAL_INT(normal.high.y + noteRows, withNote.high.y);
+    TEST_ASSERT_EQUAL_INT(normal.top.y + noteRows, withNote.top.y);
+    TEST_ASSERT_EQUAL_INT(normal.bottom.y, withNote.bottom.y);
+    for (bool dbfs : {true, false}) {
+        const auto split = SpectrumLabels::of(181, 91, 133, 24, 48, dbfs, 46, noteRows);
+        TEST_ASSERT_FALSE(split.row);
+        TEST_ASSERT_TRUE(split.caption.y >= noteRows);
+        TEST_ASSERT_TRUE(split.level(166, 1, TagWidth).y >= noteRows);
+        sweep(split, 181, 91);
+    }
 }
 
 void test_a_clear_tag_stays_beside_its_line() {
@@ -167,6 +186,40 @@ void test_tags_near_the_top_sit_side_by_side() {
     TEST_ASSERT_EQUAL_INT(p.a.x - TagWidth - 1, p.b.x);
 }
 
+void test_thd_keeps_clear_of_the_scale_and_tags() {
+    for (int width : {151, 181, 240, 300})
+        for (int note : {0, 14})
+            for (int tw : {45, 94, 111})
+                for (bool dbfs : {true, false}) {
+                    const auto l = SpectrumLabels::of(width, 92, 133, 24, 48, dbfs, 59, note, tw);
+                    TEST_ASSERT_FALSE(l.thd.empty());
+                    for (const auto *label : {&l.caption, &l.low, &l.high, &l.top, &l.bottom})
+                        TEST_ASSERT_FALSE(l.thd.overlaps(*label));
+                    for (int x = 2; x + 12 <= width; ++x) {
+                        const int y = l.frequencyY(x, note + 32, 12);
+                        TEST_ASSERT_FALSE(meetsAny(l, {x, y, 12}));
+                        TEST_ASSERT_TRUE(y >= note && y + LabelBox::Height <= 92);
+                    }
+                    sweep(l, width, 92);
+                    for (int a = 0; a <= 77; ++a)
+                        for (int b = 0; b <= 77; ++b) {
+                            const auto tags = l.levels(width - 15, a, b, TagWidth);
+                            const LabelBox ta{tags.a.x, tags.a.y, TagWidth}, tb{tags.b.x, tags.b.y, TagWidth};
+                            TEST_ASSERT_FALSE(meetsAny(l, ta));
+                            TEST_ASSERT_FALSE(meetsAny(l, tb));
+                            TEST_ASSERT_FALSE(ta.overlaps(tb));
+                        }
+                }
+}
+
+void test_overlay_thd_leaves_the_average_mark_clear() {
+    const auto l = SpectrumLabels::of(181, 92, 133, 24, 48, false, 59, 14, 98, false);
+    TEST_ASSERT_FALSE(l.thd.overlaps({8, 78, 30})); // AVG in Painter::traces().
+    TEST_ASSERT_FALSE(l.thd.overlaps(l.top));
+    for (int x = 2; x + 12 <= 181; ++x)
+        TEST_ASSERT_FALSE(meetsAny(l, {x, l.frequencyY(x, 12, 12), 12}));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_boxes_overlap_only_when_they_share_pixels);
@@ -175,6 +228,7 @@ int main() {
     RUN_TEST(test_two_lines_when_the_top_line_is_full);
     RUN_TEST(test_linear_scale_has_no_bottom_end);
     RUN_TEST(test_scale_ends_clear_each_other_on_short_plots);
+    RUN_TEST(test_headings_and_level_cursors_clear_the_visible_note);
     RUN_TEST(test_a_clear_tag_stays_beside_its_line);
     RUN_TEST(test_a_tag_on_a_scale_end_moves_left_of_it);
     RUN_TEST(test_a_tag_in_the_top_line_goes_under_it);
@@ -182,5 +236,7 @@ int main() {
     RUN_TEST(test_two_tags_never_meet);
     RUN_TEST(test_tags_near_the_top_sit_side_by_side);
     RUN_TEST(test_a_tag_clear_of_a_two_line_top_stays);
+    RUN_TEST(test_thd_keeps_clear_of_the_scale_and_tags);
+    RUN_TEST(test_overlay_thd_leaves_the_average_mark_clear);
     return UNITY_END();
 }

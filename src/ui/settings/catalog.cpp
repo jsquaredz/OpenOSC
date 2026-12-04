@@ -24,6 +24,7 @@ constexpr SettingsEntry display[] = {
     {TextId::SettingsPanDirection, Action::PanDirection},
     {TextId::SettingsLeftKeyInMenus, Action::MenuLeftKey},
     {TextId::SettingsSwapCh1Ch2, Action::SwapChannels}, // The Scope view's channel labels, colours and slots (plot::ChannelView).
+    {TextId::SettingsAdjustmentPopups, Action::ScopeAdjustmentPopups}, // Scope and DMM pop-ups (GitHub #395).
     {TextId::SettingsScopeShortcuts, Action::None, Page::ScopeKeys},
     {TextId::SettingsGeneratorLayout, Action::GeneratorLayout},
     {TextId::SettingsTooltips, Action::None, Page::Tooltips},
@@ -36,9 +37,11 @@ constexpr SettingsEntry display[] = {
 // AUTO and the F2/F4 holds on the Scope waveform screen (ScopeKeys, issue #96).
 constexpr SettingsEntry scopeKeys[] = {
     {TextId::SettingsAutoKey, Action::AutoKey},
+    {TextId::SettingsAutoOffset, Action::AutoOffset},
     {TextId::SettingsF2Hold, Action::ResetHold},
     {TextId::SettingsF4Hold, Action::ShortcutHold},
     {TextId::SettingsKeepScopeZoom, Action::KeepScopeZoom},
+    {TextId::SettingsInvertScaleKeys, Action::InvertScaleKeys},
     {TextId::Back, Action::Back},
 };
 // The transient notices each kind of Tooltip shows (GitHub #108); critical ones always show.
@@ -97,6 +100,7 @@ constexpr SettingsEntry power[] = {
     {TextId::SettingsWakeOnMeasurement, Action::MeasurementWake}, // GitHub #169: DMM changes, Scope triggers.
     {TextId::SettingsPowerOffHold, Action::HoldTime},
     {TextId::SettingsGeneratorAtStartup, Action::GeneratorStartup},
+    {TextId::SettingsGeneratorReference, Action::GeneratorReference}, // GitHub #362: the automatic 1 kHz square.
     {TextId::SettingsBatteryGain, Action::BatteryGain},     // The battery display trim (GitHub #107).
     {TextId::SettingsBatteryOffset, Action::BatteryOffset},
     {TextId::Back, Action::Back},

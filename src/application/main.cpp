@@ -50,9 +50,9 @@ int main() {
     const bool diskReady = norReady && disk.initialize();
     BootTiming::mark(BootTiming::Disk);
     if (diskReady) {
-        fs.mountPrepared([] { BootTiming::mark(BootTiming::Fat); });
-        boot_diagnostics.flashStatus=fs.result();
+        fs.mountPrepared(storage::DirectorySet::Application, [] { BootTiming::mark(BootTiming::Fat); });
     }
+    boot_diagnostics.flashStatus = fs.result();
     BootTiming::mark(BootTiming::Mounted);
     Watchdog::progress(); // Boot stages are the boot's progress (one pass, WatchdogPolicy::OperationMs).
     PreferencesFile preferences(fs);

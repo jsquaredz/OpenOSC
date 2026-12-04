@@ -121,7 +121,11 @@ void ApplicationController::applySettings(const Preferences &chosen, uint32_t no
     battery_.trim(prefs_.batteryGainPermille, prefs_.batteryOffsetMv); // Shown at once, the low verdict untouched.
     prefs_.idle = chosen.idle;
     prefs_.generatorStartup = chosen.generatorStartup; // The confirmed state is already followed.
+    prefs_.generatorReference = chosen.generatorReference;
+    data_.referenceOutput(prefs_.generatorReference);
     prefs_.panReverse = chosen.panReverse; prefs_.holdTime = chosen.holdTime;
+    prefs_.scopeAdjustmentPopups = chosen.scopeAdjustmentPopups;
+    if (!prefs_.scopeAdjustmentPopups && uiReady_) view_.dismissAdjustment();
     prefs_.menuLeftStep = chosen.menuLeftStep;
     // Menu contrast (GitHub #44): the next menu draw takes it; the open Settings page is redrawn after this.
     prefs_.menuContrast = chosen.menuContrast; view_.menuContrast(prefs_.menuContrast);
@@ -130,7 +134,7 @@ void ApplicationController::applySettings(const Preferences &chosen, uint32_t no
     if (chosen.language != prefs_.language) {
         if (selectLanguage(chosen.language)) {
             prefs_.language = chosen.language;
-            buildView();
+            rebuildView();
         } else view_.notify(Tooltip::Critical, tr(TextId::MsgLanguageFontsMissing), now); // Kept: the fonts are missing.
     }
     prefs_.clockIndicator = chosen.clockIndicator; // Shown or hidden on the next display pass.
@@ -139,7 +143,7 @@ void ApplicationController::applySettings(const Preferences &chosen, uint32_t no
     // Swap CH1/CH2: relabelled at once, a held record included; no capture, option or readout changes.
     prefs_.swapChannels = chosen.swapChannels; view_.channelView(plot::ChannelView{prefs_.swapChannels != 0});
     prefs_.tooltipsHidden = chosen.tooltipsHidden; view_.tooltips(prefs_.tooltipsHidden); // A notice of a kind hidden goes now.
-    prefs_.scope.keys = chosen.scope.keys; // Read by the next AUTO, F2 or F4 stroke.
+    prefs_.scope.keys = chosen.scope.keys; // Scope key settings take effect on the next press.
     if (idle) { idle_.configure(prefs_.idle, now); dimmed_ = false; }
     applyBrightness();
     changed(now);

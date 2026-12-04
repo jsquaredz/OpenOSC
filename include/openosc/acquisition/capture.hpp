@@ -40,6 +40,7 @@ public:
     CaptureProgress progress() const;
     bool acquire(FrameLease &lease) { return mailbox_.acquire(lease); }
     bool stop(bool stopClock=true);
+    bool pauseTriggerWait();
     // TFOR on the running triggered capture (TriggerGate::force): true when its record is on the way,
     // forced (FrameMetadata::forced) or already triggered; false with no gated capture to force.
     bool force();
@@ -53,8 +54,9 @@ public:
     // Candidates of a qualified trigger the freeze found unqualified (TriggerQualifier): each capture
     // that ended so, without a record, and rearms. Counted for the trigger status (DataAccess).
     uint32_t misses() const { return misses_; }
-    // Auto with a qualified trigger rearms after an unqualified candidate until no record came for its
-    // timeout (TriggerGate: the record's time, 20 ms to 1 s), counted from the first capture of the wait.
+    // Auto rearms after a rejected candidate (a qualified trigger's unqualified one, or an edge's
+    // comparator event with no edge near it, GitHub #252) until no record came for its timeout
+    // (TriggerGate: the record's time, 20 ms to 1 s), counted from the first capture of the wait.
     static uint32_t autoWaitMs(uint32_t samples, Rational rate);
     // The last published frame had no trigger edge anywhere in the ring it was cut from, for the
     // settings returned: a search of that frame with them finds nothing (TriggerCache::remember).
@@ -81,6 +83,8 @@ private:
     // quiesce() proved every DMA stream stopped; else it stays Capturing.
     void abandon(DataStatus status);
     void laneCounts(uint64_t (&counts)[4],uint32_t *remaining=nullptr) const; // Caller masks interrupts; DMA may still be running.
+    uint64_t triggerCursor() const;
+    void triggerArmed() override;
     void triggerEvent(bool external) override;
     void freezeRecord() override;
     // A split ring's frozen window from the lane counts and the copies served (HistoryCopy::finish);
@@ -115,9 +119,9 @@ private:
     uint32_t stopRetryAt_=0;
     uint32_t requestedSamples_=0;
     uint32_t slack_=0; // Points the gate keeps on each side of the event (TriggerRecord::slack).
-    uint64_t eventCursor_=0;
+    uint64_t armCursor_=0, eventCursor_=0;
     uint32_t misses_=0, autoSince_=0;
-    bool autoWaiting_=false; // A qualified Auto wait runs since autoSince_ (start, until a record or stop()).
+    bool autoWaiting_=false; // An Auto wait runs since autoSince_ (start, until a record, stop() or other settings).
     bool edgeless_=false;
     uint32_t edgelessSequence_=0;
     uint64_t edgelessTimestamp_=0;

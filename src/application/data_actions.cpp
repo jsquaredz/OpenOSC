@@ -1,4 +1,5 @@
 #include "openosc/application/controller.hpp"
+#include "openosc/application/menu_rows.hpp"
 #include "openosc/i18n/text.hpp"
 #include "openosc/application/generator_startup.hpp"
 #include "openosc/board/current.hpp"
@@ -236,7 +237,7 @@ bool ApplicationController::markTriggerEditor() {
     request.trigger = triggerEditor_.settings();
     return triggerEditor_.levelBounds(triggerBounds(request));
 }
-bool ApplicationController::triggerMidpoint(uint32_t now, bool pretrigger) {
+bool ApplicationController::triggerMidpoint(uint32_t now, bool pretrigger, const MenuRequest *remote) {
     auto request = data_.scopeRequest();
     if (pretrigger) request.trigger.position = 500; // Applied with the level: one restart.
     scope::FrameLease frame;
@@ -261,6 +262,8 @@ bool ApplicationController::triggerMidpoint(uint32_t now, bool pretrigger) {
     frame.release(); // Applying restarts capture, which needs every frame lease back.
     const auto intent = request.trigger.comparatorUsesLevel2() ? LevelIntent::Follow : LevelIntent::Set;
     request.trigger.setComparatorLevel(triggerBounds(request).nearest(exact));
+    if (remote && (data_.scopeSingleDone() || (!data_.scopeHeld() && !request.same(data_.scopeRequest()))))
+        remote->releaseCapture();
     const bool applied = pretrigger ? applyScope(request, now, ScopeApply::StageIfHeld)
                                     : applyEdited(request, now, intent);
     if (!applied) { view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now); return false; }
@@ -306,16 +309,16 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
 
 // The panels whose handlers are functions of their own (with the deepest calls under onKeys) take
 // their keys here; the others go to editorKeys, whose inlined handlers share one frame of their own.
-[[gnu::noinline]] void ApplicationController::panelKeys(uint32_t keys, uint32_t now, bool fine) {
+[[gnu::noinline]] void ApplicationController::panelKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     switch (panel_) {
     case Panel::Trigger: triggerKeys(keys, now, fine); break;
     case Panel::Analyze: analyzeKeys(keys, now); break;
     case Panel::Decoder: decoderPanelKeys(keys, now); break;
     case Panel::Bode: bodeKeys(KeyEvents{}, keys, now); break; // onKeys hands it on first (MODE included).
-    default: editorKeys(keys, now, fine); break;
+    default: editorKeys(keys, now, fine, repeated); break;
     }
 }
-[[gnu::noinline]] void ApplicationController::editorKeys(uint32_t keys, uint32_t now, bool fine) {
+[[gnu::noinline]] void ApplicationController::editorKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     switch (panel_) {
 #if defined(__arm__)
     case Panel::Companion: companionKeys(keys, now); break;
@@ -325,6 +328,7 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
     case Panel::Meter: meterPanelKeys(keys, now); break;
     case Panel::MeterAppearance: meterAppearanceKeys(keys, now); break;
     case Panel::MeterHold: meterHoldKeys(keys, now); break;
+    case Panel::MeterVoltageWarning: meterVoltageWarningKeys(keys, now); break;
     case Panel::MeterLog: meterLogKeys(keys, now); break;
     case Panel::Sessions: break; // onKeys hands it its keys (sessionKeys).
     case Panel::MeterLayout: meterLayoutKeys(keys, now); break;
@@ -336,14 +340,14 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
     case Panel::Measurements: measurementKeys(keys, now); break;
     case Panel::Generator: generatorEditorKeys(keys, now); break;
     case Panel::AwgFiles: awgFileKeys(keys, now); break;
-    default: dataKeys(keys, now, fine); break;
+    default: dataKeys(keys, now, fine, repeated); break;
     }
 }
-void ApplicationController::dataKeys(uint32_t keys, uint32_t now, bool fine) {
+void ApplicationController::dataKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     if (!keys) return;
     analyzeRow_ = ~0U; // No panel open (also after MODE, which drops it without closePanel).
     switch (state_.mode) {
-    case MeasurementMode::Oscilloscope: if (decoderScreen()) decoderKeys(keys, now); else scopeKeys(keys, now, fine); break;
+    case MeasurementMode::Oscilloscope: if (decoderScreen()) decoderKeys(keys, now); else scopeKeys(keys, now, fine, repeated); break;
     case MeasurementMode::Multimeter: meterKeys(keys, now); break;
     case MeasurementMode::Generator: generatorKeys(keys, now); break;
     case MeasurementMode::Count: break;

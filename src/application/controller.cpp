@@ -120,9 +120,11 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
     view_.waveform().columnCache(&plot::applicationColumns());
     boot_diagnostics.stage = 10;
     if (uiReady_) {
-        if (!prefs_.useBuiltinTheme) themes_.reload();
+        if (prefs_.useBuiltinTheme()) themes_.loadBuiltin();
+        else themes_.reload();
         Watchdog::progress();
-        buildView(); view_.measurement(state_);
+        buildView();
+        view_.measurement(state_);
         applyBrightness();
         bootNotice(applied);
         BootTiming::mark(BootTiming::View);
@@ -158,7 +160,7 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         serviceBootGuard(now);
         usb.poll(now);
 #if defined(__arm__)
-        serviceCompanion(now, serialEngine);
+        serviceCompanion(Board::milliseconds(), serialEngine);
 #endif
         serviceUsbAuto(now); // USB controller Auto (GitHub #170): after the poll's host evidence.
 #ifdef OPENOSC_DIAG_MAILBOX
@@ -284,6 +286,7 @@ void ApplicationController::applyPreferences() {
     state_.scope.measurements = prefs_.scope.measurements;
     for (unsigned c = 0; c < 2; ++c) state_.scope.millivoltsPerDivision[c] = prefs_.millivolts[c];
     state_.meter.function = prefs_.meterFunction;
+    data_.referenceOutput(prefs_.generatorReference);
     configureDecoder();
     applyUsbController(Board::milliseconds()); // Reload settings JSON: only a changed mode.
     // Only the hold mode and its parameters: a cycle or snapshot never comes back by itself.
@@ -292,6 +295,7 @@ void ApplicationController::applyPreferences() {
     idle_.configure(prefs_.idle,Board::milliseconds());
     battery_.trim(prefs_.batteryGainPermille, prefs_.batteryOffsetMv);
     view_.tooltips(prefs_.tooltipsHidden); // Boot and Reload settings JSON (GitHub #108).
+    if (!prefs_.scopeAdjustmentPopups) view_.dismissAdjustment();
     view_.menuContrast(prefs_.menuContrast); // GitHub #44: the menus drawn from now on.
     // Boot and Reload settings JSON: their buildView() draws in it. A language whose fonts are missing
     // gives way to English (the notice tells why); Settings > Language offers it again.
@@ -324,13 +328,15 @@ void ApplicationController::serviceFonts(uint32_t now) {
     prefs_.language = i18n::English;
     fonts::ExternalFonts::release();
     if (!uiReady_) return;
-    buildView();
+    rebuildView();
     if (state_.settingsOpen) showSettings();
     view_.notify(Tooltip::Critical, tr(TextId::MsgLanguageFontsMissing), now);
 }
 void ApplicationController::powerOff(uint32_t now) {
     if (powerFired_) return; // Once a hold: a refusal is not repeated every pass.
     powerFired_ = true;
+    shutdownBacklightOff_ = true;
+    applyBrightness();
     if (panel_==Panel::Zero) data_.cancelZero(now);
     if (panel_ == Panel::GainMatch) finishGainMatch(now, Tooltip::Done, nullptr, false);
 #if OPENOSC_BOARD == 703
@@ -383,7 +389,7 @@ void ApplicationController::onKeys(const KeyEvents& events, uint32_t now) {
     // screenshot of the trend), which act as anywhere; leaving drops the browser (serviceMeterLog).
     if (panel_ == Panel::Sessions && !((events.shortPress | events.longPress) & Keypad::Mode) &&
         !(events.longPress & (Keypad::Menu | Keypad::HoldSave))) { sessionKeys(events, keys, now); return; }
-    if ((events.shortPress | events.longPress) & Keypad::Mode) { // A tap: the next of three screens; held: heldMode.
+    if ((events.shortPress | events.longPress) & Keypad::Mode) {
         const auto target = events.shortPress & Keypad::Mode ? nextMode(state_.mode) : heldMode(state_.mode);
         if (selectMode(target, now) == ModeChange::Refused) view_.notify(Tooltip::Critical, tr(TextId::MsgCannotSwitchMeasurementHardware),now);
         return;
@@ -400,7 +406,8 @@ void ApplicationController::onKeys(const KeyEvents& events, uint32_t now) {
     } else if (scopeHoldKeys(events.longPress, now)) {
         // F1-F4 held on the Scope waveform screen; a hold never also gives its tap (KeyGestures).
     } else if (state_.settingsOpen) settingsKeys(keys, now);
-    else panelKeys(keys, now, !(events.repeat & (Keypad::Up|Keypad::Down|Keypad::Left|Keypad::Right)));
+    else panelKeys(keys, now, !(events.repeat & (Keypad::Up | Keypad::Down | Keypad::Left | Keypad::Right)),
+                   events.repeat & ~events.shortPress);
 }
 void ApplicationController::changed(uint32_t) { saves_.settingsChanged(); }
 // The guarded profile confirmed after its stable time (BootConfirmation); no NOR write while a host is
@@ -429,6 +436,9 @@ bool ApplicationController::SettingsStore::saveTheme() {
     // HOLD inspection belongs to the retained record. Persist the view that RUN will restore.
     if (a_.heldViewActive_) options.restoreHeldView(a_.heldView_);
     const bool saved = a_.themes_.savePlot(options);
+    // After a restore, start using saved plot options once an edit was written.
+    if (saved && a_.prefs_.theme == Preferences::ThemeMode::BuiltinDefaults)
+        a_.prefs_.theme = Preferences::ThemeMode::Builtin;
     Watchdog::progress();
     return saved;
 }
@@ -473,7 +483,6 @@ void ApplicationController::store(uint32_t now) {
 }
 void ApplicationController::queuePlotSave(uint32_t now) {
     saves_.plotChanged();
-    prefs_.useBuiltinTheme = 0;
     changed(now);
 }
 void ApplicationController::showSettings() {

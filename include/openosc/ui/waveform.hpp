@@ -32,6 +32,7 @@ public:
     // Start the next projection with a fresh Auto HD/Peak choice.
     void resetAdaptive() { model_.resetAdaptive(); }
     void trigger(scope::Channel channel, double codes);
+    void previewPositions(const scope::FrameMetadata *next);
     bool cursorLines(const plot::CursorOptions &cursors);
     void cursorFocus(plot::CursorLine line);
     void frontChannel(unsigned channel); // Repaints, a held record included, when it changes.
@@ -42,7 +43,7 @@ public:
     void triggerPulse(uint32_t now);
     static constexpr uint32_t PulseMs = 500, PulseBeatMs = 125; // Taller, normal, taller, normal.
     const plot::TriggerMark &triggerMark() const { return triggerMark_; } // On show (tests).
-    // The GEN or Zoom & Pan note. FFT views show it in a separate row above the plot.
+    // The GEN or Zoom & Pan note. FFT views keep their headings clear of it.
     void note(const char *text, uint32_t color);
     int noteRoom() const; // Text width, excluding padding.
     // The frequency counter overlay in the top left corner; empty hides it.

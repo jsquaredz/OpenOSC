@@ -117,16 +117,15 @@ private:
     bool any_ = false;
 };
 // The factory's resistance settling after an overload (dmm_update_display 703S 0803C514 / 706S
-// 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057): an overload in an Ohm unit
-// arms it, and the next Skipped readings in an Ohm unit without it are not shown, so the digits
-// stay on OL while the input settles. Unlike the factory's: an overload re-arms it in full (there a
-// counter already running continues), and the Session clears it on a function change or selection
-// (the factory's flag outlives them) and does not advance it under HOLD (there no packet is decoded).
+// 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057). An overload in resistance
+// mode arms it so the display stays on OL while the input settles. Continuity has no range to settle.
+// Each overload re-arms it in full. Session clears it on a function change or selection and pauses
+// it under HOLD.
 class OverloadSettle {
 public:
     static constexpr unsigned Skipped = 2;
     bool skip(const Result &result) { // True: this reading is not shown.
-        if (result.primary.quantity != Quantity::Resistance) return false;
+        if (result.kind != Kind::Resistance || result.primary.quantity != Quantity::Resistance) return false;
         if (result.primary.status == DataStatus::Overload) { left_ = Skipped; return false; }
         if (!left_) return false;
         if (result.range == RangeMode::Manual) { left_ = 0; return false; } // No range hunt to settle: shown at once.
@@ -169,7 +168,7 @@ public:
     void thermocouple(bool enabled, uint64_t nowUs);
     // The newest packet that decoded, as received (SYST:DMM:PACK?); 0 bytes before the first.
     size_t packet(const uint8_t *&data) const { data = raw_; return rawBytes_; }
-    // What the screen, the needle and SCPI show: the manual HOLD's reading, else the Delayed/Stable/
+    // Main digits and SCPI: the manual HOLD's reading, else the Delayed/Stable/
     // Auto snapshot, else the last reading shown (the latest but for settling ones). held() stays the
     // manual and the DMM's own HOLD only: the statistics, the trend and the log go on under a mode's
     // snapshot (docs/DMM_AUTO_HOLD.md).
@@ -177,6 +176,13 @@ public:
         if (frozen_) return held_;
         const Result *snapshot = detector_.captured();
         return snapshot ? *snapshot : shown_;
+    }
+    // What the bar, the needle and the range indicator follow (GitHub #341): the live reading while
+    // only an Auto snapshot holds the digits, so a new plateau shows as it forms. The manual HOLD and
+    // the DMM's own HOLD freeze them with the digits; Delayed and Stable keep their snapshot.
+    const Result &gaugeReading() const {
+        const bool autoSnapshot = detector_.captured() && detector_.settings().mode == HoldMode::Auto;
+        return autoSnapshot && !frozen_ ? shown_ : displayed();
     }
     // The hold mode's cycle (HoldDetector): configure (cancels it), arm, cancel, service.
     void configureHold(const HoldSettings &settings) { detector_.configure(settings); }

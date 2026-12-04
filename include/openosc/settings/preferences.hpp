@@ -19,7 +19,9 @@ struct Preferences {
     uint32_t brightness = 65, mode = 0;
     uint64_t timebaseNs = 1000000;
     uint32_t millivolts[2] = {500, 500}, meterFunction = 0;
-    uint32_t useBuiltinTheme = 0;
+    enum class ThemeMode : uint32_t { Custom, BuiltinDefaults, Builtin };
+    ThemeMode theme = ThemeMode::Custom;
+    bool useBuiltinTheme() const { return theme != ThemeMode::Custom; }
     uint8_t showFps = 1; // 0 off, 1 FPS, 2 sample rate (scope).
     // Settings > Display > Tooltips (GitHub #108): the kinds hidden, a bit each (Tooltips); 0 (older
     // files) shows all. In showFps's word: the layout keeps its size.
@@ -55,7 +57,11 @@ struct Preferences {
     bool meterRememberFunction = false;
     uint64_t generatorMillihertz = 1000000; // uint64: the ZT706S module reaches 10 MHz = 1e10 mHz.
     uint32_t generatorLevel = 0, generatorMinimumCode = 1000, generatorMaximumCode = 3000;
-    uint32_t generatorSquareDrive = 0; // generator::SquareDrive (ZT703S Dedicated square): 0 factory, 1 PWM.
+    uint8_t generatorSquareDrive = 0; // generator::SquareDrive (ZT703S Dedicated square): 0 factory, 1 PWM.
+    bool generatorReference = true; // Automatic 1 kHz while the Scope is active and the user's output is off.
+    // Settings > Display > Adjustment pop-ups (GitHub #395): a value pop-up on the Scope view while a setting
+    // changes; false (older files) shows none. In the padding after generatorReference.
+    bool scopeAdjustmentPopups = false;
     // Startup output (GeneratorStartup): 0 off after power-up, 1 restore the last confirmed state;
     // generatorLastOutput is that state (1 on).
     uint32_t generatorStartup = 0, generatorLastOutput = 0;
@@ -72,7 +78,7 @@ struct Preferences {
         return brightness >= 10 && brightness <= 100 && mode < InstrumentModeCount && timebaseNs >= 10 &&
                timebaseNs <= 20000000000ULL && scope::VoltageRanges::contains(millivolts[0]) &&
                scope::VoltageRanges::contains(millivolts[1]) && meterFunction < MeterFunctionCount &&
-               useBuiltinTheme <= 1 && showFps <= 2 && Tooltips::valid(tooltipsHidden) && batteryDisplay < 3 && power::BatteryGauge::trimValid(batteryGainPermille, batteryOffsetMv) && panReverse < 2 && clockIndicator <= 1 && swapChannels <= 1 && unsigned(menuContrast) < MenuContrastCount && language < i18n::LanguageCount && holdTime < 3 && usbController < UsbControllerCount && bode.valid() &&
+               theme <= ThemeMode::Builtin && showFps <= 2 && Tooltips::valid(tooltipsHidden) && batteryDisplay < 3 && power::BatteryGauge::trimValid(batteryGainPermille, batteryOffsetMv) && panReverse < 2 && clockIndicator <= 1 && swapChannels <= 1 && unsigned(menuContrast) < MenuContrastCount && language < i18n::LanguageCount && holdTime < 3 && usbController < UsbControllerCount && bode.valid() &&
                generatorShape < generator::ShapeCount && generator::ArbitraryLimits::rate(generatorArbitraryRate) &&
                generatorMillihertz >= generator::Capabilities::MinimumMillihertz &&
                generatorMillihertz <= generator::Capabilities::maximumMillihertz(generator::Shape(generatorShape),generator::Level(generatorLevel)) &&

@@ -1065,13 +1065,13 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
 
 
 	if (fs->wflag) {	/* Is the disk access window dirty? */
-		if (disk_write(fs->pdrv, fs->win, fs->winsect, 1) == RES_OK) {	/* Write it back into the volume */
-			fs->wflag = 0;	/* Clear window dirty flag */
-			if (fs->winsect - fs->fatbase < fs->fsize) {	/* Is it in the 1st FAT? */
-				if (fs->n_fats == 2) disk_write(fs->pdrv, fs->win, fs->winsect + fs->fsize, 1);	/* Reflect it to 2nd FAT if needed */
-			}
-		} else {
+		/* OpenOSC: retain the dirty window until both FAT copies can be written. */
+		if (disk_write(fs->pdrv, fs->win, fs->winsect, 1) != RES_OK
+			|| (fs->winsect - fs->fatbase < fs->fsize && fs->n_fats == 2
+				&& disk_write(fs->pdrv, fs->win, fs->winsect + fs->fsize, 1) != RES_OK)) {
 			res = FR_DISK_ERR;
+		} else {
+			fs->wflag = 0;
 		}
 	}
 	return res;
@@ -1120,7 +1120,6 @@ static FRESULT sync_fs (	/* Returns FR_OK or FR_DISK_ERR */
 	res = sync_window(fs);
 	if (res == FR_OK) {
 		if (fs->fsi_flag == 1) {	/* Allocation changed? */
-			fs->fsi_flag = 0;
 			if (fs->fs_type == FS_FAT32) {	/* FAT32: Update FSInfo sector */
 				/* Create FSInfo structure */
 				memset(fs->win, 0, sizeof fs->win);
@@ -1129,7 +1128,7 @@ static FRESULT sync_fs (	/* Returns FR_OK or FR_DISK_ERR */
 				st_32(fs->win + FSI_Free_Count, fs->free_clst);	/* Number of free clusters */
 				st_32(fs->win + FSI_Nxt_Free, fs->last_clst);	/* Last allocated culuster */
 				st_32(fs->win + FSI_TrailSig, 0xAA550000);		/* Trailing signature */
-				disk_write(fs->pdrv, fs->win, fs->winsect = fs->volbase + 1, 1);	/* Write it into the FSInfo sector (Next to VBR) */
+				if (disk_write(fs->pdrv, fs->win, fs->winsect = fs->volbase + 1, 1) != RES_OK) return FR_DISK_ERR;
 			}
 #if FF_FS_EXFAT
 			else if (fs->fs_type == FS_EXFAT) {	/* exFAT: Update PercInUse field in BPB */
@@ -1146,6 +1145,7 @@ static FRESULT sync_fs (	/* Returns FR_OK or FR_DISK_ERR */
 		}
 		/* Make sure that no pending write process in the lower layer */
 		if (disk_ioctl(fs->pdrv, CTRL_SYNC, 0) != RES_OK) res = FR_DISK_ERR;
+		else if (fs->fsi_flag == 1) fs->fsi_flag = 0;
 	}
 
 	return res;
@@ -3796,6 +3796,17 @@ FRESULT f_mount (
 
 
 
+#if !FF_FS_READONLY
+/* OpenOSC: a failed file operation can leave the shared volume window dirty. */
+FRESULT f_sync_volume (const TCHAR* path)
+{
+	FATFS* fs;
+	FRESULT res = mount_volume(&path, &fs, FA_WRITE);
+	if (res == FR_OK) res = sync_fs(fs);
+	LEAVE_FF(fs, res);
+}
+#endif
+
 
 /*-----------------------------------------------------------------------*/
 /* API: Open or Create a File                                            */
@@ -4264,7 +4275,7 @@ FRESULT f_sync (
 						res = store_xdir(&dj);								/* Restore it to the directory */
 						if (res == FR_OK) {
 							res = sync_fs(fs);
-							fp->flag &= (BYTE)~FA_MODIFIED;
+							if (res == FR_OK) fp->flag &= (BYTE)~FA_MODIFIED;
 						}
 					}
 					FREE_NAMEBUFF();
@@ -4283,7 +4294,7 @@ FRESULT f_sync (
 					st_16(dir + DIR_LstAccDate, 0);				/* Invalidate last access date */
 					fs->wflag = 1;
 					res = sync_fs(fs);							/* Restore it to the directory */
-					fp->flag &= (BYTE)~FA_MODIFIED;
+					if (res == FR_OK) fp->flag &= (BYTE)~FA_MODIFIED;
 				}
 			}
 		}
@@ -6378,6 +6389,12 @@ FRESULT f_mkfs (
 				sz_fat = (n + ss - 1) / ss;		/* FAT size [sector] */
 				sz_rsv = 1;						/* Number of reserved sectors */
 				sz_dir = (DWORD)n_root * SZDIRE / ss;	/* Root directory size [sector] */
+			}
+			/* OpenOSC: isolate the volume boot record and the FAT copies when formatting NOR. */
+			if (opt->fmt & FM_ALIGN_METADATA) {
+				n = (DWORD)(b_vol + sz_rsv) & (sz_blk - 1);
+				if (n) sz_rsv += sz_blk - n;
+				sz_fat = (sz_fat + sz_blk - 1) & ~(sz_blk - 1);
 			}
 			b_fat = b_vol + sz_rsv;						/* FAT base */
 			b_data = b_fat + sz_fat * n_fat + sz_dir;	/* Data base */

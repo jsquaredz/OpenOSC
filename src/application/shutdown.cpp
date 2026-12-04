@@ -13,6 +13,7 @@
 #include "openosc/ui/editors/confirmation.hpp"
 #include "openosc/usb/instrument_usb.hpp"
 #if defined(__arm__)
+#include "openosc/companion/file_storage.hpp"
 #include "openosc/companion/link.hpp"
 #endif
 
@@ -35,12 +36,17 @@ public:
     // Every background file user ends before the saves and the unmount: an unfinished decoded or FRA CSV or an
     // open firmware upload is closed and its .TMP removed now (its export ended), so nothing writes the volume
     // after it.
-    void prepare() override {
+    bool prepare() override {
         a_.imageReader_.cancel(); a_.images_.cancelClear(); a_.upload_.cancel();
         a_.closeCaptures();
         a_.closeSessions(false);
         a_.closeAwgFiles(false);
         cancelCsvFiles();
+#if defined(__arm__)
+        return companion::suspendFileStorage();
+#else
+        return true;
+#endif
     }
     bool screenshotBusy() override { return a_.shots_.busy(); }
     void cancelScreenshot() override { a_.shots_.cancel(); }
@@ -95,7 +101,10 @@ class ApplicationController::RefusedRestartSteps final : public RefusedRestart::
 public:
     explicit RefusedRestartSteps(ApplicationController &a) : a_(a) {}
     bool mount() override {
-        const bool mounted = a_.fs_.mountPrepared();
+        // An unmounted NOR may have accepted the exit command despite an I/O error. Probe its mode
+        // again before mountPrepared reads or writes sectors beyond the three-byte address range.
+        if (!a_.fs_.mounted() && !a_.nor_.initialize()) return false;
+        const bool mounted = a_.fs_.mountPrepared(storage::DirectorySet::Application);
         if (mounted && fonts::ExternalFonts::needs(i18n::language())) fonts::ExternalFonts::activate(a_.fs_);
         return mounted;
     }
@@ -143,6 +152,11 @@ void ApplicationController::serviceShutdown(uint32_t now) {
     ShutdownSteps steps(*this);
     shutdownSequence_.service(now, steps);
     shutdown_ = shutdownSequence_.action();
+    if (shutdownBacklightOff_ && shutdownSequence_.phase() == ShutdownSequence::Phase::Holding) {
+        // Keep the shutdown failure warning visible for its existing pause.
+        shutdownBacklightOff_ = false;
+        applyBrightness();
+    }
     // Shown over the refusal's own line: the clock the instrument now runs matters more.
     if (guardNotice_ && !shutdownSequence_.active()) { shutdownNotice(guardNotice_, now); guardNotice_ = nullptr; }
 }

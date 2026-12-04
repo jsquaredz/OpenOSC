@@ -48,6 +48,8 @@ public:
         CounterTimed,    // CH1 below 5 kHz: Gate, Timed edges (GitHub #173).
         SquareGrid,      // GitHub #223: 10 x 5 square divisions instead of 10 x 8.
         CounterDecimals, // GitHub #229: Auto, or 2 to 6 digits after the decimal point.
+        FftAverages,     // GitHub #335: Off, 4, 16 or 64 frames in the FFT's power mean.
+        FftThd,
         Section,
         Count
     };
@@ -75,11 +77,13 @@ public:
     unsigned choices(unsigned row) const;
     unsigned choice(unsigned row) const;
     void choiceName(unsigned row, unsigned index, char *output, size_t capacity) const;
+    bool chooseFftSource(unsigned index);
     void adjust(unsigned row, int direction, bool fine = true);
     int32_t number(unsigned row) const;
     void setNumber(unsigned row, int32_t value);
 private:
     static constexpr int32_t PpbPerPermille = Options::PanFull / 1000;
+    unsigned fftInput(unsigned index) const;
     void adjustPan(int direction, bool fine);
     int8_t panEditSign_ = 0;
     uint8_t panEditRepeats_ = 0;

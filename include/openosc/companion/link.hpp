@@ -1,5 +1,6 @@
 #pragma once
 #include "openosc/companion/capture_window.hpp"
+#include "openosc/companion/link_recovery.hpp"
 #include "openosc/companion/protocol.hpp"
 #include "openosc/companion/retry.hpp"
 #include "openosc/companion/uart.hpp"
@@ -16,8 +17,9 @@ public:
     struct Status {
         Mode mode = Mode::Off;
         uint8_t flags = 0, idle = 0, networks = 0, wifiPower = 0;
-        bool developmentAvailable = false, developmentEnabled = false;
+        bool developmentAvailable = false, developmentEnabled = false, scpiSession = false;
         uint32_t ip = 0, pin = 0;
+        SignalLevels signals;
         char ssid[SsidBytes + 1]{}, apPassword[PasswordBytes + 1]{};
     };
     bool start();
@@ -28,8 +30,10 @@ public:
     void activity() { touched_ = true; }
     void poll(uint32_t now, bool busWindow, InstrumentUsb &usb, scpi::Engine &engine);
     bool deferCapture(uint32_t now);
+    bool captureWaitStarved(uint32_t now) const;
     State state() const { return state_; }
     const Status &status() const { return status_; }
+    SignalLevels signals() const { return state_ == State::On ? status_.signals : SignalLevels{}; }
     const Network *network(unsigned index) const { return index < networkCount_ ? networks_ + index : nullptr; }
     unsigned networkCount() const { return networkCount_; }
     bool scanning() const { return loadingNetworks_ || (status_.flags & Flag::Scanning); }
@@ -61,6 +65,8 @@ private:
     bool exchangeDue(uint32_t now) const;
     bool fileDue(uint32_t now) const;
     bool workDue(uint32_t now) const;
+    bool begin();
+    void restart(InstrumentUsb &usb);
     void pollWire(uint32_t now, bool busWindow, InstrumentUsb &usb, scpi::Engine &engine);
     bool clockDue(uint32_t now) const { return utc_ && uint32_t(now - utcAt_) >= 3600000u; }
     void launch(Command command, const uint8_t *data, unsigned size, uint32_t now);
@@ -82,6 +88,7 @@ private:
     void park();
     Uart uart_;
     CaptureWindow captureWindow_;
+    LinkRecovery recovery_;
     Status status_;
     Network networks_[Networks]{};
     Frame queued_{}, fileReply_{};
@@ -107,7 +114,7 @@ private:
     Speed speed_ = Speed::Untried;
     Statistics statistics_;
     bool pulsing_ = false, wakePending_ = false, waitingForCapture_ = false;
-    bool transferActive_ = false;
+    bool busBlocked_ = false, transferActive_ = false;
     bool loadingNetworks_ = false, queuedCommand_ = false, reject_ = false, touched_ = false;
 };
 Link &link();

@@ -13,9 +13,9 @@
 namespace openosc {
 namespace {
 // While a selected function is awaited (boot, restore, SCPI), the chip's old reading is not shown.
-const dmm::Result &shownReading(const dmm::Session &meter, dmm::Function selecting) {
+const dmm::Result &visibleReading(const dmm::Result &reading, dmm::Function selecting) {
     static const dmm::Result none{};
-    return selecting != dmm::Function::Unknown ? none : meter.displayed();
+    return selecting != dmm::Function::Unknown ? none : reading;
 }
 } // namespace
 // The function a running selection awaits, unless a HOLD keeps a reading.
@@ -190,7 +190,7 @@ void ApplicationController::displayData(uint32_t now) {
         uint32_t(now - meterBarAt_) >= 8) {
         meterBarAt_ = now;
         const auto &meter = data_.meter();
-        view_.multimeterBar(shownReading(meter, meterSelecting()), meter.status(data_.nowUs(),2000000), &meter.relative(), now);
+        view_.multimeterBar(visibleReading(meter.gaugeReading(), meterSelecting()), meter.status(data_.nowUs(), 2000000), &meter.relative(), now);
     }
     if (state_.mode != MeasurementMode::Oscilloscope) readouts_.reset(data_); // Left the Scope: nothing kept.
     // The density map can take a new capture just before the ordinary 16 ms UI interval.
@@ -210,7 +210,7 @@ void ApplicationController::displayData(uint32_t now) {
             const auto &meter = data_.meter();
             char word[sizeof lastMeterHoldWord_];
             meterHoldWord(word, sizeof word);
-            view_.multimeterStatus(shownReading(meter, meterSelecting()), meter.holding(), meter.status(data_.nowUs(), 2000000), meter.relative().active(), word);
+            view_.multimeterStatus(visibleReading(meter.displayed(), meterSelecting()), meter.holding(), meter.status(data_.nowUs(), 2000000), meter.relative().active(), word);
         } else view_.generatorStatus(data_.generator().snapshot());
         return;
     }
@@ -226,7 +226,7 @@ void ApplicationController::displayData(uint32_t now) {
         }
         options=view_.waveform().options();
         // The next capture's settings do not change what a held record contains.
-        if (!channelShown(options.spectrum.channel)) {
+        if (options.showsSpectrum() && !channelShown(options.spectrum.channel) && channelShown(options.spectrum.channel ^ 1)) {
             options.spectrum.channel ^= 1;
             view_.waveform().configure(options);
         }
@@ -268,7 +268,11 @@ void ApplicationController::displayData(uint32_t now) {
             // No projection and no readouts without a trace; the decoder still takes the record.
             readouts_.suspend(data_); dataAt_=now;
             if (prefs_.scope.decoder.enabled) feedDecoder();
-            else if (inactiveWirelessPage()) data_.skipScopeDisplayFrame(); // A single-slot capture needs the unseen frame's arena.
+            else if (panel_ == Panel::Companion && (inactiveWirelessPage() || data_.frameHosts().demanding(now))) {
+                // The menu has no display reader. A single-slot capture can reuse the arena once the
+                // host has taken its record, passed over it with RUN, or stopped asking for it.
+                data_.skipScopeDisplayFrame();
+            }
             showDecoder(now);
             if (view_.overlayActive()) return;
             if (dataRefresh_ || lastScopeStatus_ != data_.status() || lastScopeHold_ != data_.scopeHeld()) {
@@ -297,6 +301,10 @@ void ApplicationController::displayData(uint32_t now) {
             view_.captureStatus(data_.status(), data_.scopeHeld());
             lastScopeStatus_ = data_.status();
         }
+        // A position edit can discard the raw record. Move its cached traces, and keep that
+        // position if HOLD is waiting for the replacement. Staged settings are for the next RUN.
+        if (!data_.scopeHoldPending() || frame.valid())
+            view_.waveform().previewPositions(data_.scopeHeld() || autoBusy() || data_.zeroBusy() ? nullptr : &data_.scopeMetadata());
         showDecoder(now); // After the trace took its record: the annotations and the table are of it.
         readouts_.service(data_, view_, plot::CounterEstimate::selection(state_.scope.measurements, view_.waveform().options().counter), now);
     } else if (state_.mode == MeasurementMode::Multimeter) {
@@ -308,24 +316,30 @@ void ApplicationController::displayData(uint32_t now) {
         // sound; a countdown second redraws only the pill.
         char word[sizeof lastMeterHoldWord_];
         meterHoldWord(word, sizeof word);
-        const auto selecting = meterSelecting(); // Its sign over an empty reading (shownReading).
+        const auto selecting = meterSelecting(); // Its sign over an empty reading.
+        const auto &reading = visibleReading(meter.displayed(), selecting);
+        const auto &gauge = visibleReading(meter.gaugeReading(), selecting);
         const double charge = meter.charge().coulombs(); // The charge remains live when the main digits are held.
-        if (dataRefresh_ || (selecting == dmm::Function::Unknown && lastMeterSequence_ != meter.displayed().sequence) || lastMeterSelecting_ != selecting ||
-            lastMeterHold_ != meter.holding() || lastMeterStatus_ != status || lastMeterCharge_ != charge) {
+        // The voltage on the probes now, whatever the digits hold (a HOLD, a selection under way).
+        const bool warning = meterWarning_.update(prefs_.meter.voltageWarning, meter.latest());
+        if (dataRefresh_ || lastMeterSequence_ != reading.sequence || lastMeterGaugeSequence_ != gauge.sequence || lastMeterSelecting_ != selecting ||
+            lastMeterHold_ != meter.holding() || lastMeterStatus_ != status || lastMeterCharge_ != charge || lastMeterWarning_ != warning) {
             const ui::MeterContext context{&meter.statistics(), &meter.history(), &meter.relative(), prefs_.meter.display,
                                           bool(prefs_.meter.statistics), prefs_.meter.shownFace(), prefs_.meter.shownPalette(),
                                           &prefs_.meter.shownAppearance(), word, bool(prefs_.meter.bar),
                                           data_.meterLogger().active() || data_.meterSession().recording(),
-                                          selecting, &meter.charge(), prefs_.meter.barUnit, prefs_.meter.largeReading, meter.trendTime(data_.nowUs())};
-            view_.multimeter(shownReading(meter, selecting), meter.holding(), status, context);
+                                          selecting, &meter.charge(), prefs_.meter.barUnit, prefs_.meter.largeReading, meter.trendTime(data_.nowUs()),
+                                          warning, prefs_.meter.voltageWarningColor, &gauge};
+            view_.multimeter(reading, meter.holding(), status, context);
             lastMeterSelecting_ = selecting;
-            lastMeterSequence_ = meter.displayed().sequence;
+            lastMeterSequence_ = reading.sequence;
+            lastMeterGaugeSequence_ = gauge.sequence;
             lastMeterStatus_ = status;
             lastMeterHold_ = meter.holding();
             lastMeterCharge_ = charge;
+            lastMeterWarning_ = warning;
         } else if (std::strcmp(word, lastMeterHoldWord_))
-            view_.multimeterStatus(shownReading(meter, selecting), meter.holding(), status,
-                                   meter.relative().matches(shownReading(meter, selecting)), word);
+            view_.multimeterStatus(reading, meter.holding(), status, meter.relative().matches(reading), word);
         std::snprintf(lastMeterHoldWord_, sizeof lastMeterHoldWord_, "%s", word);
     } else {
         dataAt_ = now;

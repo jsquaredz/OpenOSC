@@ -35,14 +35,14 @@ class Painter {
 public:
     // frame: the whole waveform object; the plot is frame less the PlotFrame margins.
     Painter(lv_layer_t *layer, const lv_area_t &frame, Model &model, const Palette &palette,
-            bool inlineScales = true, TriggerMark trigger = {}, int counterHeight = 0)
+            bool inlineScales = true, TriggerMark trigger = {}, int counterHeight = 0, int noteHeight = 0)
         : layer_(layer), frame_(frame), area_(plotArea(frame, model.options())), model_(model), palette_(palette), inlineScales_(inlineScales),
-          trigger_(trigger), counterHeight_(counterHeight) {}
+          trigger_(trigger), counterHeight_(counterHeight), noteHeight_(noteHeight) {}
     void draw();
     static lv_area_t plotArea(const lv_area_t &frame, const Options &options) {
         const auto fitted = PlotFrame::fit(PlotFrame::plotWidth(lv_area_get_width(&frame)),
-                                           PlotFrame::plotHeight(lv_area_get_height(&frame), options.showsSpectrum()), options.usesSquareGrid());
-        const int x = frame.x1 + PlotFrame::Left + fitted.x, y = frame.y1 + PlotFrame::topInset(options.showsSpectrum()) + fitted.y;
+                                           PlotFrame::plotHeight(lv_area_get_height(&frame)), options.usesSquareGrid());
+        const int x = frame.x1 + PlotFrame::Left + fitted.x, y = frame.y1 + PlotFrame::Top + fitted.y;
         return {x, y, x + fitted.width - 1, y + fitted.height - 1};
     }
 
@@ -52,6 +52,7 @@ private:
     // labels keep the channel's own colour (Palette::channels).
     uint32_t traceColor(unsigned channel) const;
     void recordGaps(const RecordGaps &gaps);      // The window's parts outside the record (record_edges.cpp).
+    void recordEdges(const RecordGaps &gaps);     // Their dashed edges, over the grid.
     void recordGapLabels(const RecordGaps &gaps);
     void traces();
     void glow(unsigned channel);
@@ -63,7 +64,8 @@ private:
     void cursors();
     void scales();
     void trace(const Trace &trace, uint32_t color, uint8_t opacity, unsigned width, Style style,
-               bool center = false);
+               int offset = 0, bool center = false);
+    void queueTrace(const Trace &trace, uint32_t color, uint8_t opacity, unsigned width, Style style, int offset, bool center);
     void xy(const Point *points, unsigned count, uint32_t color, uint8_t opacity, unsigned width,
             Style style);
     void text(const char *text, int x, int y, uint32_t color, int width = 90, bool solid = false, unsigned size = 12);
@@ -80,13 +82,14 @@ private:
     const Palette &palette_;
     bool inlineScales_;
     TriggerMark trigger_;
-    int counterHeight_;
+    int counterHeight_, noteHeight_;
     SpectrumLabels spectrumLabels_{}; // The FFT view's labels, set by spectrum() before its cursors().
 };
 class Path {
 public:
     Path(lv_layer_t *layer, const lv_area_t &area, uint32_t color, uint8_t opacity, unsigned width,
          Statistics &statistics);
+    Path(lv_draw_task_t *task, const lv_area_t &area, uint32_t color, Statistics &statistics);
     ~Path() { flush(false); }
     void vertex(int x, int y);
     void gap();
@@ -99,5 +102,6 @@ private:
     lv_point_precise_t points_[64];
     unsigned count_ = 0;
     Statistics &statistics_;
+    lv_draw_task_t *task_ = nullptr;
 };
 } // namespace openosc::plot

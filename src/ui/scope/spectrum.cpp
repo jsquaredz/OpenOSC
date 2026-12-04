@@ -3,16 +3,21 @@
 #include <cmath>
 
 namespace openosc::plot {
-bool Model::projectSpectrum(const scope::FrameView &frame, bool recalculate) {
+bool Model::projectSpectrum(const scope::FrameView &frame, bool recalculate, bool continuing) {
     if (options_.mode == Mode::Spectrum) for (auto &trace:storage_.traces) trace.enabled=false;
     auto &trace = storage_.fft;
     trace.enabled = false;
     auto &s=spectrum_;
     if (recalculate) {
         spectrumDirty_ = false;
+        continuing = continuing && !spectrumRestart_;
+        spectrumRestart_ = false;
         ++statistics_.fftCalculations;
-        if (!scope::Spectrum::calculate(s,frame,options_.spectrum)) return true;
+        if (!scope::Spectrum::calculate(s,frame,options_.spectrum,continuing)) return true;
         statistics_.sourceReads += s.result.count*s.result.decimation;
+        if (!++spectrumRevision_) spectrumRevision_ = 1; // 0: no FFT yet.
+        thdRevision_ = 0;
+        updateSpectrumThd();
     }
     if (!s.result.valid) return true;
     binSpan_=double(s.result.bins-1)/options_.zoom;
@@ -35,6 +40,11 @@ bool Model::projectSpectrum(const scope::FrameView &frame, bool recalculate) {
     }
     statistics_.columns=viewport_.width;
     return true;
+}
+void Model::updateSpectrumThd() {
+    if (!options_.spectrum.thd || thdRevision_ == spectrumRevision_) return;
+    spectrumThd_ = scope::SpectrumThd::estimate(spectrum_.result, spectrum_.amplitude, options_.spectrum.window);
+    thdRevision_ = spectrumRevision_;
 }
 double Model::spectrumFrequency(unsigned permille) const {
     return (firstBin_+binSpan_*std::min(permille,1000U)/1000)*spectrum().binHz;

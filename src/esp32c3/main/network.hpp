@@ -1,6 +1,7 @@
 #pragma once
 #include "bridge.hpp"
 #include "scpi_websocket.hpp"
+#include "openosc/companion/signal_levels.hpp"
 #include "openosc/companion/wifi_power.hpp"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -11,7 +12,7 @@
 
 namespace openosc::companion {
 struct PortalRequest {
-    enum class Action : uint8_t { Join, Mode, Services, Time, WifiPower, ApPassword, Development } action{};
+    enum class Action : uint8_t { Join, Mode, Services, Time, WifiPower, ApPassword, Development, StartSwd } action{};
     uint8_t mode = 0, ble = 0, tcp = 0, idle = 0, power = 0;
     uint32_t epoch = 0;
     char ssid[SsidBytes + 1]{};
@@ -20,7 +21,8 @@ struct PortalRequest {
 
 class Network {
 public:
-    explicit Network(Bridge &bridge) : bridge_(bridge) {}
+    Network(Bridge &bridge, const ScpiTrustedHosts &trustedScpiHosts)
+        : bridge_(bridge), webScpi_(bridge, trustedScpiHosts) {}
     bool initialize();
     void shutdown();
     void poll(uint32_t now);
@@ -46,6 +48,8 @@ public:
     bool tcp() const { return tcp_; }
     uint8_t idle() const { return idle_; }
     bool apHasClients() const { return mode_ == Mode::AccessPoint && apClients_.load(); }
+    // Station: the joined access point. Access point: the weakest client and the client count.
+    SignalLevels signalLevels() const;
     void useDebugPort(bool enabled);
     bool setTcp(bool value);
     bool setIdle(uint8_t value);
@@ -68,7 +72,7 @@ private:
     void offerDns(uint32_t ip);
     bool saveDevelopment(bool enabled);
     Bridge &bridge_;
-    ScpiWebSocket webScpi_{bridge_};
+    ScpiWebSocket webScpi_;
     LocalName localName_;
     esp_netif_t *sta_ = nullptr, *ap_ = nullptr;
     nvs_handle_t nvs_ = 0;
@@ -78,12 +82,12 @@ private:
     Mode mode_ = Mode::Off;
     bool up_ = false, sntp_ = false, tcp_ = false, scanning_ = false, dnsOffered_ = false, debug_ = false;
     bool scpiLowLatency_ = false;
-    std::atomic<bool> scanDone_{false}, apClients_{false};
+    std::atomic<bool> scanDone_{false}, apClients_{false}, stationDisconnected_{false};
     std::atomic<bool> developmentAllowed_{false}, developmentEnabled_{false};
     std::atomic<uint8_t> wifiPower_{DefaultWifiPower};
     uint8_t idle_ = DefaultIdleMinutes;
     unsigned count_ = 0;
-    uint32_t joiningUntil_ = 0, passkey_ = 0;
+    uint32_t joiningUntil_ = 0, stationAttemptAt_ = 0, stationRetryMs_ = 0, passkey_ = 0;
     char name_[ApNameBytes + 1]{}, ssid_[SsidBytes + 1]{}, password_[PasswordBytes + 1]{};
     char apPassword_[PasswordBytes + 1]{};
     wifi_ap_record_t networks_[Networks]{};

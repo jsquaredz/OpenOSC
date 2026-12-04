@@ -326,6 +326,7 @@ FRESULT f_read (FIL* fp, void* buff, UINT btr, UINT* br);			/* Read data from th
 FRESULT f_write (FIL* fp, const void* buff, UINT btw, UINT* bw);	/* Write data to the file */
 FRESULT f_lseek (FIL* fp, FSIZE_t ofs);								/* Move file pointer of the file object */
 FRESULT f_truncate (FIL* fp);										/* Truncate the file */
+FRESULT f_sync_volume (const TCHAR* path);			/* OpenOSC: flush the mounted filesystem window and disk */
 FRESULT f_sync (FIL* fp);											/* Flush cached data of the writing file */
 FRESULT f_opendir (DIR* dp, const TCHAR* path);						/* Open a directory */
 FRESULT f_closedir (DIR* dp);										/* Close an open directory */
@@ -426,6 +427,7 @@ void ff_mutex_give (int vol);		/* Unlock sync object */
 #define FM_EXFAT	0x04
 #define FM_ANY		0x07
 #define FM_SFD		0x08
+#define FM_ALIGN_METADATA 0x10	/* OpenOSC: place the FAT copies on separate erase blocks. */
 
 /* Filesystem type (FATFS.fs_type) */
 #define FS_FAT12	1

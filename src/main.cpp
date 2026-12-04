@@ -44,22 +44,12 @@ int main() {
         Watchdog::fatal(2);
     }
     boot_diagnostics.stage = 3;
-    screen.text(12, 82, "RECOVERY", Display::Cyan);
-    screen.text(12, 102, "INITIALIZING STORAGE...");
-    screen.present();
     NorFlash nor;
     BlockDevice disk(nor);
     Filesystem fs(disk);
     UsbMassStorage usb(disk);
     FatCheckOperation fatCheck(disk, screen);
-    bool ready = nor.initialize() && disk.initialize();
-    Watchdog::progress();
-    // Before FatFs mounts: the dirty flag of an unfinished host session and the factory label.
-    Watchdog::expect(RecoveryController::LongOperationMs);
-    const bool reconciled = !ready || fatCheck.reconcile();
-    if (ready) fs.mountPrepared();
-    RecoveryController controller(screen, nor, fs, usb, update, fatCheck, disk, ready);
-    if (!reconciled) controller.reportFatRepairFailure();
+    RecoveryController controller(screen, nor, fs, usb, update, fatCheck, disk);
     if (request.install && !menuKeyHeld && !faulted) controller.installOnStart(request.name);
-    controller.run();
+    controller.run(faulted);
 }

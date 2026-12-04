@@ -69,6 +69,10 @@ bool PreferencesJson::parse(const char *input, size_t bytes, Preferences &output
         if (!indicators["swap_channels"].is<bool>()) return false;
         candidate.swapChannels = indicators["swap_channels"].as<bool>();
     }
+    if (indicators.containsKey("scope_adjustment_popups")) { // GitHub #395; absent in older files: off.
+        if (!indicators["scope_adjustment_popups"].is<bool>()) return false;
+        candidate.scopeAdjustmentPopups = indicators["scope_adjustment_popups"].as<bool>();
+    }
     if (indicators.containsKey("tooltips_off")) { // GitHub #108; absent in older files: every kind shown.
         if (!indicators["tooltips_off"].is<unsigned>() || !Tooltips::valid(indicators["tooltips_off"].as<unsigned>())) return false;
         candidate.tooltipsHidden = uint8_t(indicators["tooltips_off"].as<unsigned>());
@@ -161,9 +165,10 @@ bool PreferencesJson::parse(const char *input, size_t bytes, Preferences &output
             return false;
         const char *theme = display["theme"];
         if (!std::strcmp(theme, "custom"))
-            candidate.useBuiltinTheme = 0;
+            candidate.theme = Preferences::ThemeMode::Custom;
         else if (!std::strcmp(theme, "builtin"))
-            candidate.useBuiltinTheme = 1;
+            candidate.theme = display["remember_plot"] == true ? Preferences::ThemeMode::Builtin
+                                                               : Preferences::ThemeMode::BuiltinDefaults;
         else
             return false;
     }
@@ -220,6 +225,10 @@ bool PreferencesJson::parse(const char *input, size_t bytes, Preferences &output
         if (!generator["last_output"].is<bool>()) return false;
         candidate.generatorLastOutput=generator["last_output"].as<bool>();
     }
+    if (generator.containsKey("reference_output")) {
+        if (!generator["reference_output"].is<bool>()) return false;
+        candidate.generatorReference = generator["reference_output"].as<bool>();
+    }
     if (generator.containsKey("shape")) {
         if (!generator["shape"].is<const char *>())
             return false;
@@ -252,7 +261,8 @@ size_t PreferencesJson::encode(const Preferences &values, char *output, size_t c
     document["display"]["backlight_timeout_s"]=values.idle.backlightSeconds;
     document["display"]["backlight_idle_percent"]=values.idle.dimPercent;
     document["power_off_minutes"]=values.idle.powerOffMinutes;
-    document["display"]["theme"] = values.useBuiltinTheme ? "builtin" : "custom";
+    document["display"]["theme"] = values.useBuiltinTheme() ? "builtin" : "custom";
+    if (values.theme == Preferences::ThemeMode::Builtin) document["display"]["remember_plot"] = true;
     document["display"]["show_fps"] = values.showFps == 1;
     document["display"]["show_sample_rate"] = values.showFps == 2;
     document["display"]["pan_moves_waveform"] = values.panReverse == 1;
@@ -262,6 +272,7 @@ size_t PreferencesJson::encode(const Preferences &values, char *output, size_t c
     document["display"]["tooltips_off"] = unsigned(values.tooltipsHidden); // A bit per kind hidden (Tooltips).
     document["display"]["clock_indicator"] = values.clockIndicator == 1;
     document["display"]["swap_channels"] = values.swapChannels == 1;
+    if (values.scopeAdjustmentPopups) document["display"]["scope_adjustment_popups"] = true; // Off: as older files.
     document["hold_ms"] = values.holdMs();
     document["display"]["battery"] = batteryDisplays[values.batteryDisplay];
     document["power"]["battery_gain_permille"] = int(values.batteryGainPermille);
@@ -282,6 +293,7 @@ size_t PreferencesJson::encode(const Preferences &values, char *output, size_t c
     document["generator"]["square_drive"] = generatorDrives[values.generatorSquareDrive];
     document["generator"]["startup_output"] = generatorStartups[values.generatorStartup];
     document["generator"]["last_output"] = bool(values.generatorLastOutput);
+    if (!values.generatorReference) document["generator"]["reference_output"] = false;
     arrangement(document["generator"].as<JsonObject>(), "arrangement", values.generatorArrangement);
     document["generator"]["minimum_code"] = values.generatorMinimumCode;
     document["generator"]["maximum_code"] = values.generatorMaximumCode;

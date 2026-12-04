@@ -75,10 +75,8 @@ public:
     void scopeAppearance(const ScopeAppearance &appearance);
     const ScopeAppearance &scopeAppearance() const { return scopeAppearance_; }
     void multimeter(const dmm::Result &result, bool held, DataStatus status,
-                    const dmm::Statistics *statistics = nullptr) { meter_.update(result, held, status, {statistics}); }
-    void multimeter(const dmm::Result &result, bool held, DataStatus status, const ui::MeterContext &context) {
-        meter_.update(result, held, status, context);
-    }
+                    const dmm::Statistics *statistics = nullptr) { multimeter(result, held, status, ui::MeterContext{statistics}); }
+    void multimeter(const dmm::Result &result, bool held, DataStatus status, const ui::MeterContext &context);
     void generator(const generator::Snapshot &snapshot) { generator_.update(snapshot); }
     void multimeterStatus(const dmm::Result &result, bool held, DataStatus status, bool relative = false, const char *hold = nullptr) {
         meter_.status(result, held, status, relative, hold);
@@ -150,6 +148,10 @@ public:
     lv_obj_t *menu() const { return menu_; } // Tests: the menu's box.
     const char *toast() const { return toastShowing() ? lv_label_get_text(toast_) : ""; } // On show now.
     bool toastShowing() const { return notice_ != Notice::None; } // A notice is on show (store(): none over another).
+    // A confirmed local change. The editor flag allows a pop-up over a Scope Channel or Trigger panel.
+    bool showAdjustment(const char *title, const char *value, uint32_t now, bool editor = false);
+    void dismissAdjustment();
+    lv_obj_t *adjustment() const { return adjustment_; } // Tests.
     // The frequency response plot (GitHub #72), hidden until shown. Shown as a menu is: the
     // host's overlay (no Scope elements drawn under it, the keys' bar at the bottom), the menu box hidden.
     ui::BodeView &bode() { return bode_; }
@@ -164,6 +166,8 @@ private:
     }
     static const lv_font_t *font(unsigned size) { return ui::Elements::font(size); }
     void menuFrame(ui::TextRef title, bool instrument = false, bool retained = false, bool showUptime = false);
+    void restoreMenuOrder();
+    void raiseStatusIndicator(lv_obj_t *indicator);
     static constexpr int MenuTop = ui::ScreenLayout::MenuTop, MenuHeight = ui::ScreenLayout::MenuHeight; // Above the cards.
     void choice(const ui::PropertyList &list, const ui::PropertyNavigator &navigator, int top); // The open list, if any.
     // The menu's palette for the keys' cards: High contrast with a menu on show, else none (the
@@ -185,6 +189,7 @@ private:
     // popups and status shell too), the base theme on the DMM and the generator.
     const Theme &shown() const { return mode_ == MeasurementMode::Oscilloscope ? scopeTheme_ : *theme_; }
     void paintShell(); // The status shell, menu frame and toast in shown()'s colours.
+    void paintStatusIndicators();
     ui::ScreenHost host_;
     ui::BatteryIndicator battery_;
     ui::ImageBrowserView imageBrowser_;
@@ -194,6 +199,7 @@ private:
     ui::MeterScreen meter_;
     ui::GeneratorScreen generator_;
     lv_obj_t *menu_ = nullptr, *toast_ = nullptr, *generatorIndicator_ = nullptr, *usbIndicator_ = nullptr, *fps_ = nullptr, *trigger_ = nullptr, *edge_ = nullptr, *channelTag_ = nullptr;
+    int32_t previewMenuIndex_ = -1; // The menu's previous position while a 1:1 preview is in front.
     static constexpr unsigned NoTriggerChannel = 2;
     unsigned channelTagChannel_ = NoTriggerChannel;
     uint32_t channelTagColor_ = 0, channelTagInk_ = 0;
@@ -221,6 +227,9 @@ private:
     uint8_t clockLayout_ = 0;
     uint32_t clockMode_ = RunModeCount, clockInk_ = 0; // The letter and the ink drawn.
     uint32_t toastUntil_ = 0;
+    lv_obj_t *adjustment_ = nullptr, *adjustmentTitle_ = nullptr, *adjustmentValue_ = nullptr;
+    uint32_t adjustmentUntil_ = 0;
+    bool adjustmentEditor_ = false;
     bool generatorOn_ = false;
     Notice notice_ = Notice::None;
     Tooltip noticeKind_ = Tooltip::Critical; // The kind of the notice on show.

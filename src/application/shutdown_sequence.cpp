@@ -12,7 +12,7 @@ bool ShutdownSequence::begin(ShutdownAction action, uint32_t now, Steps &steps) 
     if (active() || action == ShutdownAction::None) return false;
     action_ = action; problems_ = 0;
     phase_ = Phase::Screenshot; deadline_ = now + ScreenshotMs;
-    steps.prepare();
+    if (!steps.prepare()) problems_ |= StorageNotFinished;
     service(now, steps);
     return true;
 }
@@ -52,8 +52,12 @@ void ShutdownSequence::save(uint32_t now, Steps &steps) {
     phase_ = Phase::Finishing; deadline_ = now + FinishMs;
 }
 void ShutdownSequence::store(uint32_t now, Steps &steps) {
-    if (!steps.unmount()) problems_ |= StorageNotFinished;
-    if (!steps.restoreAddressing()) problems_ |= AddressingNotRestored;
+    const bool unmounted = steps.unmount();
+    if (!unmounted) problems_ |= StorageNotFinished;
+    // A refused restart keeps the mounted volume and its current address mode for the retry.
+    // The terminal actions still need to leave the NOR in a mode the factory boot understands.
+    if ((unmounted || action_ != ShutdownAction::Restart) && !steps.restoreAddressing())
+        problems_ |= AddressingNotRestored;
     if (action_ == ShutdownAction::Restart && (problems_ & RestartBlocking)) { refuse(steps, true); return; }
     if (const char *text = summary(action_, problems_)) {
         steps.notice(text);

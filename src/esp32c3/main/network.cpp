@@ -9,8 +9,11 @@
 #include "bootloader_random.h"
 #include "network_identity.hpp"
 #include "wifi_settings.hpp"
+#include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
+#include "sdkconfig.h"
+#include "lwip/netif.h"
 #include "lwip/sockets.h"
 #include "dhcpserver/dhcpserver.h"
 
@@ -18,6 +21,7 @@ namespace openosc::companion {
 namespace {
 constexpr uint32_t ValidEpoch = 1704067200; // 2024-01-01 UTC.
 constexpr uint16_t ScpiPort = 5025, SwdPort = 4441;
+constexpr uint32_t StationRetryMs = 2000, StationRetryMaxMs = 16000;
 void release(int &fd) { if (fd >= 0) { close(fd); fd = -1; } }
 int bound(int type, uint16_t port) {
     int fd = socket(AF_INET, type, 0);
@@ -43,6 +47,26 @@ void configureClientSocket(int fd) {
     setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof probes);
     setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &enabled, sizeof enabled);
 }
+#if CONFIG_LWIP_IPV6
+constexpr char Tag[] = "network";
+
+// A disconnect clears the address. Recreate it on each association so mDNS gets IP_EVENT_GOT_IP6.
+void createStationLinkLocal(void *station, esp_event_base_t, int32_t, void *) {
+    const esp_err_t result = esp_netif_tcpip_exec([](void *context) -> esp_err_t {
+        const int index = esp_netif_get_netif_impl_index(static_cast<esp_netif_t *>(context));
+        if (index < 1) return ESP_ERR_INVALID_STATE;
+        auto *interface = netif_get_by_index(uint8_t(index));
+        if (!interface || !netif_is_up(interface)) return ESP_ERR_INVALID_STATE;
+#if LWIP_IPV6_AUTOCONFIG
+        // Keep local services on-link even when the router advertises an IPv6 prefix.
+        netif_set_ip6_autoconfig_enabled(interface, 0);
+#endif
+        netif_create_ip6_linklocal_address(interface, 1);
+        return ESP_OK;
+    }, station);
+    if (result != ESP_OK) ESP_LOGW(Tag, "IPv6 link-local setup failed: %s", esp_err_to_name(result));
+}
+#endif
 }
 
 bool Network::initialize() {
@@ -63,6 +87,12 @@ bool Network::initialize() {
     sta_ = esp_netif_create_default_wifi_sta();
     ap_ = esp_netif_create_default_wifi_ap();
     if (!sta_ || !ap_) return false;
+#if CONFIG_LWIP_IPV6
+    // The default STA_CONNECTED handler brings the netif up. Register after it for the same event.
+    const esp_err_t ipv6Handler =
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, createStationLinkLocal, sta_);
+    if (ipv6Handler != ESP_OK) ESP_LOGW(Tag, "IPv6 link-local handler unavailable: %s", esp_err_to_name(ipv6Handler));
+#endif
     wifi_init_config_t defaults = WIFI_INIT_CONFIG_DEFAULT();
     return esp_wifi_init(&defaults) == ESP_OK &&
         esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK &&
@@ -98,6 +128,7 @@ void Network::wifiOff() {
     up_ = scanning_ = false;
     joiningUntil_ = 0;
     scanDone_ = false;
+    stationDisconnected_ = false;
 }
 void Network::shutdown() { wifiOff(); }
 bool Network::mode(Mode value, uint32_t now) {
@@ -119,7 +150,11 @@ bool Network::mode(Mode value, uint32_t now) {
         return false;
     }
     mode_ = value;
-    if (!access) joiningUntil_ = now + 20000u;
+    if (!access) {
+        joiningUntil_ = now + 20000u;
+        stationAttemptAt_ = now;
+        stationRetryMs_ = StationRetryMs;
+    }
     return true;
 }
 
@@ -148,6 +183,9 @@ void Network::event(void *context, esp_event_base_t, int32_t id, void *) {
     auto &network = *static_cast<Network *>(context);
     switch (id) {
     case WIFI_EVENT_SCAN_DONE: network.scanDone_ = true; break;
+    case WIFI_EVENT_STA_START:
+    case WIFI_EVENT_STA_CONNECTED: network.stationDisconnected_ = false; break;
+    case WIFI_EVENT_STA_DISCONNECTED: network.stationDisconnected_ = true; break;
     case WIFI_EVENT_AP_STOP: network.apClients_ = false; break;
     case WIFI_EVENT_AP_STACONNECTED:
     case WIFI_EVENT_AP_STADISCONNECTED: {
@@ -162,6 +200,22 @@ uint32_t Network::ipv4() const {
     auto *iface = mode_ == Mode::Station ? sta_ : mode_ == Mode::AccessPoint ? ap_ : nullptr;
     esp_netif_ip_info_t ip{};
     return iface && esp_netif_is_netif_up(iface) && esp_netif_get_ip_info(iface, &ip) == ESP_OK ? ntohl(ip.ip.addr) : 0;
+}
+SignalLevels Network::signalLevels() const {
+    SignalLevels levels;
+    if (mode_ == Mode::Station) {
+        wifi_ap_record_t ap{};
+        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK && signalValid(ap.rssi)) levels.wifi = ap.rssi;
+    } else if (mode_ == Mode::AccessPoint) {
+        wifi_sta_list_t stations{};
+        if (esp_wifi_ap_get_sta_list(&stations) != ESP_OK) return levels;
+        levels.apClients = uint8_t(stations.num);
+        for (int i = 0; i < stations.num; ++i) {
+            const int rssi = stations.sta[i].rssi;
+            if (signalValid(rssi) && (!signalValid(levels.wifi) || rssi < levels.wifi)) levels.wifi = int8_t(rssi);
+        }
+    }
+    return levels;
 }
 uint32_t Network::utc() {
     const time_t value = std::time(nullptr);
@@ -208,6 +262,7 @@ bool Network::setWifiPower(uint8_t value) {
         return false;
     }
     wifiPower_ = value;
+    stationRetryMs_ = StationRetryMs;
     return true;
 }
 bool Network::setApPassword(const char *value, uint32_t now) {
@@ -246,6 +301,15 @@ void Network::poll(uint32_t now) {
     }
     const uint32_t ip = ipv4();
     if (joiningUntil_ && (ip || int32_t(now - joiningUntil_) >= 0)) joiningUntil_ = 0;
+    if (ip) stationRetryMs_ = StationRetryMs;
+    // Rejoin in the main loop so a disconnect posted by a deliberate stop cannot restart Wi-Fi.
+    // A scan can delay the retry. A failed connection posts another disconnect event.
+    if (mode_ == Mode::Station && !ip && !scanning_ && uint32_t(now - stationAttemptAt_) >= stationRetryMs_ &&
+        stationDisconnected_.exchange(false)) {
+        stationAttemptAt_ = now;
+        stationRetryMs_ = std::min(stationRetryMs_ * 2, StationRetryMaxMs);
+        if (esp_wifi_connect() != ESP_OK) stationDisconnected_ = true;
+    }
     if (!sntp_ && mode_ == Mode::Station && ip) {
         const esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
         sntp_ = esp_netif_sntp_init(&config) == ESP_OK;
@@ -258,7 +322,8 @@ void Network::poll(uint32_t now) {
     else closeTcp();
     if (!debug_ && tcp_ && ip) webScpi_.poll(now, ip);
     else webScpi_.stop();
-    setScpiLowLatency(mode_ == Mode::Station && ip && bridge_.active(Bridge::Owner::WebSocket));
+    setScpiLowLatency(mode_ == Mode::Station && ip &&
+                      (bridge_.active(Bridge::Owner::WebSocket) || bridge_.active(Bridge::Owner::Relay)));
 }
 void Network::setScpiLowLatency(bool active) {
     if (active == scpiLowLatency_) return;
