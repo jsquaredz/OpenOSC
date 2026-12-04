@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack and unpack ZT703S/ZT706S factory ZTK updates using only Python's standard library."""
+"""Pack and unpack ZT702S/ZT703S/ZT706S factory ZTK updates using only Python's standard library."""
 from __future__ import annotations
 
 import argparse
@@ -187,6 +187,9 @@ class ModelProfile:
 
 
 MODELS = {
+    # ZT702S: key taken from the header of the official ZOYI-702S-FW-V58.ZTK, which decrypts with a
+    # matching checksum. No OpenOSC build targets this model yet.
+    "702": ModelProfile("702S", b"ZX79AEDK"),
     "703": ModelProfile("703S", b"OSC7EF91"),
     "706": ModelProfile("706S", b"O706EF91"),
 }
@@ -253,7 +256,7 @@ def main() -> None:
         description=__doc__,
         epilog="Default: BIN to ZTK (--model required). Use --unpack for ZTK to BIN; model is detected from the header.")
     parser.add_argument("source", type=Path, help="Application BIN to pack, or ZTK to unpack")
-    parser.add_argument("--model", type=str.upper, choices=("703", "703S", "706", "706S"),
+    parser.add_argument("--model", type=str.upper, choices=("702", "702S", "703", "703S", "706", "706S"),
                         help="Target model for packing; optional expected model for unpacking")
     parser.add_argument("--unpack", action="store_true", help="Decrypt ZTK into BIN and verify its native checksum")
     parser.add_argument("-o", "--output", type=Path, help="Output path (default: beside the source file)")
