@@ -31,8 +31,13 @@ struct SpectrumResult {
     unsigned averaged=0; // Frames in the shown power mean (1 with FFT averages Off).
 };
 struct SpectrumStorage {
-    // Exactly 2048 points: the one CMSIS-DSP real FFT length whose tables are linked.
+    // Exactly the one CMSIS-DSP real FFT length whose tables are linked (scripts/cmsis_dsp.py):
+    // 2048 points; 512 on the ZT702S (21 KiB less SRAM, 257 bins for its 320-pixel plot).
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr unsigned Capacity=512, MinimumCount=Capacity;
+#else
     static constexpr unsigned Capacity=2048, MinimumCount=Capacity;
+#endif
     // real: the windowed input (the FFT works in place on it), then this frame's magnitudes while they
     // join the mean; imaginary: the packed FFT output; amplitude: the shown magnitudes (their power mean).
     float real[Capacity],imaginary[Capacity],weights[Capacity],amplitude[Capacity/2+1];

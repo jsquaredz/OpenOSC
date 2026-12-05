@@ -1,5 +1,42 @@
 #pragma once
 #include "openosc/scpi/tmc.hpp"
+#if defined(OPENOSC_MCU_AT32F403A)
+namespace openosc {
+// ZT702S: the stock application has no USB (only its update mode enumerates, as a disk), and this
+// build carries no USB device stack. The instrument interfaces stay off the bus; SCPI remains for
+// the serial companion paths that need no USB. Same interface as the STM32H7 class below.
+class InstrumentUsb {
+public:
+    InstrumentUsb(scpi::Engine &tmc, scpi::Engine &serial) : tmcEngine_(tmc), serialEngine_(serial) {}
+    InstrumentUsb(const InstrumentUsb &) = delete;
+    InstrumentUsb &operator=(const InstrumentUsb &) = delete;
+    void yieldFrames() { tmcEngine_.yieldFrame(); serialEngine_.yieldFrame(); }
+    void followClock(uint32_t) {}
+    void enable(bool on, uint32_t) { enabled_ = on; }
+    bool enabled() const { return enabled_; }
+    bool allowed() const { return false; }
+    bool clockAllows() const { return false; }
+    void quietWith(void *) {}
+    bool start() { return false; }
+    void stop() {}
+    void poll(uint32_t) {}
+    void reattach(uint32_t) {}
+    void profileChanged(uint32_t) {}
+    bool attached() const { return false; }
+    bool onBus() const { return false; }
+    bool connected() const { return false; }
+    bool enumerating(uint32_t) const { return false; }
+    bool hostActive(uint32_t) const { return false; }
+    bool hostPresent() const { return false; }
+    bool cdcOpen() const { return false; }
+    bool takeCompanionSerial() { return true; }
+    void releaseCompanionSerial() {}
+private:
+    scpi::Engine &tmcEngine_, &serialEngine_;
+    bool enabled_ = false;
+};
+} // namespace openosc
+#else
 #include "openosc/usb/address_watchdog.hpp"
 #include "openosc/usb/clock_policy.hpp"
 #include "openosc/usb/enumeration_quiet.hpp"
@@ -104,3 +141,4 @@ private:
     bool companionSerial_ = false;
 };
 } // namespace openosc
+#endif

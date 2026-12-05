@@ -1,6 +1,7 @@
 #include "openosc/platform/recovery_request.hpp"
 #include "openosc/platform/board.hpp"
 #include "openosc/platform/handoff.hpp"
+#include "openosc/platform/reset_record.hpp"
 #include "openosc/update/crc32.hpp"
 #include "openosc/update/layout.hpp"
 #include <cstring>
@@ -9,8 +10,8 @@ namespace openosc {
 namespace {
 constexpr uint32_t KindMenu = 0, KindInstall = 1;
 struct Record { uint32_t magic, inverse, kind, crc; char name[RecoveryRequest::NameBytes]; };
-static_assert(sizeof(Record) == 0x40 && RecoveryRequest::Address + sizeof(Record) == 0x20020000,
-              "RecoveryRequest must fill DTCM from 0x2001FFC0 to its end");
+static_assert(sizeof(Record) == 0x40 && RecoveryRequest::Address + sizeof(Record) == ExceptionFrame::End,
+              "RecoveryRequest must fill the retained block to the end of its RAM");
 volatile Record &record() { return *reinterpret_cast<volatile Record*>(RecoveryRequest::Address); }
 uint32_t check(uint32_t kind, const char (&name)[RecoveryRequest::NameBytes]) {
     Crc32 crc;

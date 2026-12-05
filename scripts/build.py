@@ -32,18 +32,26 @@ except (OSError, ValueError) as error:
     sys.exit(f"Boot splash: {error}")
 env.Append(CPPPATH=[str(generated)])
 env.Append(CPPDEFINES=[("OPENOSC_BOARD", board.model)])
-include_dirs = [
-    "include", "vendor/cmsis", "vendor/hal/Inc", "vendor/fatfs",
-    "vendor/usb/Core/Inc", "vendor/usb/Class/MSC/Inc",
-]
+# The ZT702S's AT32F403A (Cortex-M4F, single-precision FPU) has neither ST's HAL nor its USB stack:
+# without their include paths a stray STM32H7 include fails to compile instead of building wrongly.
+at32 = board.mcu == "at32f403a"
+if at32:
+    include_dirs = ["include", "vendor/cmsis", "vendor/at32", "vendor/fatfs"]
+    fpu = "-mfpu=fpv4-sp-d16"
+else:
+    include_dirs = [
+        "include", "vendor/cmsis", "vendor/hal/Inc", "vendor/fatfs",
+        "vendor/usb/Core/Inc", "vendor/usb/Class/MSC/Inc",
+    ]
+    fpu = "-mfpu=fpv5-d16"
 env.Append(CPPPATH=[str(root / path) for path in include_dirs])
-env.Append(ASFLAGS=["-mfloat-abi=hard", "-mfpu=fpv5-d16"])
+env.Append(ASFLAGS=["-mfloat-abi=hard", fpu])
 env.Append(CXXFLAGS=["-std=gnu++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics"])
-env.Append(LINKFLAGS=["-flto", "-nostartfiles", "-mfloat-abi=hard", "-mfpu=fpv5-d16",
+env.Append(LINKFLAGS=["-flto", "-nostartfiles", "-mfloat-abi=hard", fpu,
                       "--specs=nano.specs", "--specs=nosys.specs",
                       "-Wl,-Map," + env.subst("$BUILD_DIR/firmware.map")])
 env.Append(LIBPATH=[str(root / "ld")], LIBS=["c", "gcc", "nosys"])
-for folder in ("vendor/hal/Src", "vendor/usb/Core/Src", "vendor/usb/Class/MSC/Src"):
+for folder in (() if at32 else ("vendor/hal/Src", "vendor/usb/Core/Src", "vendor/usb/Class/MSC/Src")):
     env.BuildSources(env.subst("$BUILD_DIR/") + folder, str(root / folder))
 env.BuildSources(env.subst("$BUILD_DIR/vendor/fatfs"), str(root / "vendor/fatfs"),
                  src_filter=["+<ff.c>", "+<ffunicode.c>"])
@@ -57,6 +65,8 @@ if image_kind == "application":
     catalog = root / "src/i18n"
     try:
         language = os.environ.get("OPENOSC_RELEASE_LANGUAGE")
+        if at32:
+            language = "en"  # ZT702S: 1 MiB of Flash holds English only (docs/ZT702S_PORT.md).
         locales = i18n.release_locales(language) if language else None
         if locales is not None:
             catalog = generated / "i18n"
@@ -73,7 +83,7 @@ if image_kind == "application":
     env.BuildSources(env.subst("$BUILD_DIR/i18n"), str(catalog), src_filter=["-<*>", "+<catalog.cpp>"])
     env.Append(CPPPATH=[str(fonts), str(root / "vendor/lvgl")]) # lvgl.h for these files as for the project's.
     env.BuildSources(env.subst("$BUILD_DIR/generated_fonts"), str(fonts), src_filter=["+<*.c>"])
-    env.Append(CPPPATH=[str(cmsis_dsp.INCLUDE)], CPPDEFINES=cmsis_dsp.DEFINES)
+    env.Append(CPPPATH=[str(cmsis_dsp.INCLUDE)], CPPDEFINES=cmsis_dsp.AT32_DEFINES if at32 else cmsis_dsp.DEFINES)
     dsp_root = root / "vendor/cmsis_dsp/Source"
     env.BuildSources(env.subst("$BUILD_DIR/vendor/cmsis_dsp"), str(dsp_root),
                      src_filter=["-<*>"] + [f"+<{p.relative_to(dsp_root).as_posix()}>" for p in cmsis_dsp.SOURCES])
@@ -103,7 +113,13 @@ if image_kind == "application":
         print(f"Packaged {output.name}: {output.stat().st_size} bytes, version {version}, "
               f"{resource}")
 
-    env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", package_application)
+    def report_unpackaged(source, target, env):
+        image = Path(str(target[0]))
+        vector_table.check(image.with_suffix(".elf"), image, entries=vector_table.AT32_ENTRIES)
+        print(f"{board.name}: {image.name} built ({image.stat().st_size} bytes). Not packaged: no install "
+              "path is known yet, and the image has not run on hardware (docs/ZT702S_PORT.md).")
+
+    env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", report_unpackaged if at32 else package_application)
 elif image_kind == "recovery":
     import bin_to_ztk  # noqa: E402
 

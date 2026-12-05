@@ -1,5 +1,5 @@
 #pragma once
-#include "stm32h7xx.h"
+#include "openosc/platform/mcu.hpp"
 
 namespace openosc {
 class Interrupts {

@@ -61,7 +61,11 @@ private:
     // Four-bit expiry never shortens retention. Its upper bound is
     // 15*ceil(duration/14) ms. Infinite persistence uses one bit per pixel in the same storage.
     static_assert(3*InfiniteStride<=2*FiniteStride, "Three infinite channels must fit in the finite bitmap");
+#if defined(OPENOSC_MCU_AT32F403A)
+    uint32_t words_[1]{}; // ZT702S: Model::configure keeps persistence and grading off.
+#else
     uint32_t words_[2*MaximumHeight*FiniteStride]{};
+#endif
     uint8_t activeRows_[MaximumHeight]{};
     unsigned width_=0,height_=0;
     uint32_t tickAt_=0;

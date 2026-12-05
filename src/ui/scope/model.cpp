@@ -39,9 +39,18 @@ void Model::clear() {
     for (auto &t : storage_.traces)
         t.enabled = false;
 }
-bool Model::configure(const Options &options) {
-    if (!options.valid())
+bool Model::configure(const Options &requested) {
+    if (!requested.valid())
         return false;
+#if defined(OPENOSC_MCU_AT32F403A)
+    // ZT702S: no persistence or graded traces; their 77 KiB plane does not fit its 224 KiB SRAM.
+    Options options = requested;
+    options.persistenceMs = 0;
+    options.glow = false; // Nor glow (12.5 KiB of scratch).
+    for (auto &channel : options.channels) channel.grade = Grade::Off;
+#else
+    const Options &options = requested;
+#endif
     if (!options_.sameTransform(options)) {
         clearHistory();
         reference_ = false;

@@ -1,6 +1,8 @@
 #pragma once
 #include "openosc/power/battery.hpp"
+#if !defined(OPENOSC_MCU_AT32F403A)
 #include "stm32h7xx_hal.h"
+#endif
 
 namespace openosc {
 class BatteryMonitor {
@@ -13,7 +15,9 @@ public:
     bool externalKnown() const { return gauge_.externalKnown(); } // BatteryGauge::externalKnown.
     void trim(int gainPermille, int offsetMv) { gauge_.trim(gainPermille, offsetMv); } // Display only (BatteryGauge::trim).
 private:
+#if !defined(OPENOSC_MCU_AT32F403A)
     ADC_HandleTypeDef adc_{};
+#endif
     power::BatteryGauge gauge_;
     uint32_t next_=0,started_=0;
     bool ready_=false,pending_=false;

@@ -7,7 +7,11 @@ namespace openosc::scope {
 // split it, one channel gets all of it (one byte per point). The menu and settings choose
 // this total; everything that describes a record (metadata, SCPI, files) counts per channel.
 struct RecordBudget {
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr uint32_t Steps[] = {8192, 16384, 32768}; // ZT702S: a 32 KiB arena.
+#else
     static constexpr uint32_t Steps[] = {65536, 131072, 262144, 524288};
+#endif
     static constexpr unsigned StepCount = sizeof Steps / sizeof Steps[0];
     static constexpr uint32_t Minimum = Steps[0], Maximum = Steps[StepCount - 1], Default = Steps[0];
     static constexpr bool valid(uint32_t points) {

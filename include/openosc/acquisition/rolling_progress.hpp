@@ -8,7 +8,7 @@ class RollingProgress {
 public:
     // One foreground turn must also drain arrivals during a complete LVGL frame
     // at the maximum Roll rate (~32768 words/s), including short storage stalls.
-    static constexpr uint32_t Ring=AcquisitionArena::RollRingPoints,Chunk=4096,Guard=512;
+    static constexpr uint32_t Ring=AcquisitionArena::RollRingPoints,Chunk=Ring/16,Guard=Ring/128;
     struct Slice { uint64_t first=0; uint32_t count=0; bool overflow=false; };
     // Each DMA lane supplies every fourth chronological word. A prefix may
     // contain one, two or three words of the next group, even at slow rates.

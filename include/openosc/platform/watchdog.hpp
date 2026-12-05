@@ -10,7 +10,12 @@ namespace openosc {
 class Watchdog {
 public:
     // Prescaler code 3 (/32) and reload 4095: 4096 counts, 4.1 s at the nominal 32 kHz LSI.
+#if defined(OPENOSC_MCU_AT32F403A)
+    // ZT702S WDT: LICK ~40 kHz (30-60 kHz) /64, 4095 counts: about 6.5 s (4.4-8.7 s).
+    static constexpr uint32_t PrescalerCode = 4, Reload = 0xfff, NominalTimeoutMs = 6550;
+#else
     static constexpr uint32_t PrescalerCode = 3, Reload = 0xfff, NominalTimeoutMs = 4096;
+#endif
     // SR polls for the prescaler, reload and window updates (a few LSI periods: about 0.2 ms each).
     static constexpr uint32_t UpdatePolls = 1000000;
     // boot_diagnostics.watchdog bits.

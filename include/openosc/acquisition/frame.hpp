@@ -51,7 +51,11 @@ struct TriggerEdge {
     bool rising = true, known = false;
 };
 struct FrameMetadata {
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr uint32_t MaximumRing = 32768; // ZT702S: the 32 KiB arena (AcquisitionArena::Bytes).
+#else
     static constexpr uint32_t MaximumRing = 524288; // Points a capture, Roll or imported ring may hold.
+#endif
     static constexpr uint64_t NoRollPhase = UINT64_MAX;
     uint64_t timestampUs = 0;
     uint64_t timebaseNs = 0; // Display division; zero means fit the complete legacy record.

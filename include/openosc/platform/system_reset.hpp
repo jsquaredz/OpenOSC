@@ -1,5 +1,5 @@
 #pragma once
-#include "stm32h7xx.h"
+#include "openosc/platform/mcu.hpp"
 
 namespace openosc {
 // SYSRESETREQ written directly, then a loop in place that feeds nothing: if the request did not take,

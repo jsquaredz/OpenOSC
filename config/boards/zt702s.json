@@ -1,0 +1,8 @@
+{
+  "id": "zt702s",
+  "name": "ZT702S",
+  "model": 702,
+  "image_board_id": "0x37303253",
+  "flash_end": "0x080FF000",
+  "mcu": "at32f403a"
+}

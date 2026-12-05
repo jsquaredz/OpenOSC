@@ -127,6 +127,9 @@ void ApplicationController::meterHoldWord(char *output, size_t capacity) const {
 // While the display waits on DMA2D (RenderIdle, no LVGL): the newest frame not yet shown, looked
 // at without being taken, has its columns reduced into the ColumnCache the projection then uses.
 void ApplicationController::prepareColumns() {
+#if defined(OPENOSC_MCU_AT32F403A)
+    return; // ZT702S: no column cache (15 KiB); the projection reduces each frame itself.
+#endif
     if (!rendering_ || state_.mode != MeasurementMode::Oscilloscope || panel_ != Panel::None || state_.settingsOpen || !uiReady_ ||
         data_.scopeHeld() || !view_.traceDrawn()) return;
     const auto &model = view_.waveform().model();

@@ -1,6 +1,10 @@
 #pragma once
 #include <cstdint>
+#if defined(OPENOSC_MCU_AT32F403A)
+#include "openosc/platform/mcu.hpp"
+#else
 #include "stm32h7xx_hal.h"
+#endif
 #include "openosc/platform/diagnostics.hpp"
 namespace openosc {
 class Board {

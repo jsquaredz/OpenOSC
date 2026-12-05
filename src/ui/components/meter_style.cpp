@@ -70,9 +70,15 @@ MeterLook MeterStyles::look(unsigned scheme, unsigned face, const MeterAppearanc
 ReadingFonts MeterStyles::reading(unsigned face, unsigned size) {
     struct Sized { unsigned size; const lv_font_t *font; };
     // 72 and 80: the large reading (Primary without bar graph and statistics).
+#if defined(OPENOSC_MCU_AT32F403A)
+    // ZT702S (1 MiB flash): one large face; Mono and Segment show the IBM digits.
+    static const Sized faces[1][4] = {{{80, &openosc_ibm_80}, {72, &openosc_ibm_72}, {64, &openosc_ibm_64}, {52, &openosc_ibm_52}}};
+    face = 0;
+#else
     static const Sized faces[Faces][4] = {{{80, &openosc_ibm_80}, {72, &openosc_ibm_72}, {64, &openosc_ibm_64}, {52, &openosc_ibm_52}},
                                           {{80, &openosc_mono_80}, {72, &openosc_mono_72}, {64, &openosc_mono_64}, {56, &openosc_numeric_56}},
                                           {{80, &openosc_segment_80}, {72, &openosc_segment_72}, {64, &openosc_segment_64}, {52, &openosc_segment_52}}};
+#endif
     static const Sized shared[] = {{40, &openosc_numeric_40}, {32, &openosc_numeric_32}, {24, &openosc_ui_24},
                                    {14, &openosc_ui_14}, {12, &openosc_ui_12}};
     ReadingFonts result;

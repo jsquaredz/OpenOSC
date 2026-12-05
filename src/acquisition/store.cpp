@@ -1,13 +1,19 @@
 #include "openosc/acquisition/store.hpp"
 #include "openosc/platform/board.hpp"
+#if !defined(OPENOSC_MCU_AT32F403A)
 #include "openosc/platform/dma_stream.hpp"
+#endif
 #include "openosc/platform/interrupts.hpp"
 
 namespace openosc::scope {
 FrameStore *FrameStore::active_ = nullptr;
+#if !defined(OPENOSC_MCU_AT32F403A)
 namespace {
 constexpr uint32_t transferFlags = 0x3dU << 16, completeFlag = 0x20U << 16, errorFlags = 0x0dU << 16;
 } // namespace
+#else
+namespace { constexpr uint32_t completeFlag = 1U << 1, errorFlags = 1U << 3; } // DMA2 channel 1: FDTF, DTERRF.
+#endif
 bool FrameStore::unpublish() {
     // A published frame nobody has read yet is withdrawn; a read one stays until released.
     if (mailbox_.state() == FrameMailbox::State::Capturing) mailbox_.cancel();
@@ -39,6 +45,7 @@ bool FrameStore::detach(FrameView &frame, uint8_t &region) {
     region_ = 0; hasFrame_ = consumed_ = false;
     return true;
 }
+#if !defined(OPENOSC_MCU_AT32F403A) // The ZT702S's copy engine: src/platform/at32/frame_store_dma.cpp.
 bool FrameStore::prepare(uint32_t now) {
     if (!resources_.acquire(1U << 10, peripheral_))
         return false;
@@ -90,6 +97,7 @@ bool FrameStore::halt() {
     copying_ = false;
     return true;
 }
+#endif
 void FrameStore::service(uint32_t now) {
     if (!copying_)
         return;

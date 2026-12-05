@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 ENTRIES = 171  # 16 core entries, IRQ 0..154 (vectors.S).
+AT32_ENTRIES = 97  # ZT702S, AT32F403A: 16 core entries, IRQ 0..80 (startup/at32/vectors.S).
 RESERVED = (7, 8, 9, 10, 13)
 
 
@@ -35,10 +36,10 @@ def section_address(elf: bytes, name: str) -> int:
     raise ValueError(f"No {name} section")
 
 
-def problems(image: bytes, origin: int) -> list[str]:
-    if len(image) < ENTRIES * 4:
-        return [f"image shorter than its {ENTRIES}-entry vector table"]
-    words = struct.unpack_from(f"<{ENTRIES}I", image)
+def problems(image: bytes, origin: int, entries: int = ENTRIES) -> list[str]:
+    if len(image) < entries * 4:
+        return [f"image shorter than its {entries}-entry vector table"]
+    words = struct.unpack_from(f"<{entries}I", image)
     found = []
     sp = words[0]
     if sp in (0, 0xFFFFFFFF) or sp >> 24 != 0x20 or sp & 7:
@@ -53,8 +54,8 @@ def problems(image: bytes, origin: int) -> list[str]:
     return found
 
 
-def check(elf: Path, image: Path) -> None:
-    found = problems(image.read_bytes(), section_address(elf.read_bytes(), ".isr_vector"))
+def check(elf: Path, image: Path, entries: int = ENTRIES) -> None:
+    found = problems(image.read_bytes(), section_address(elf.read_bytes(), ".isr_vector"), entries)
     if found:
         raise ValueError(f"{image}: vector table: " + "; ".join(found))
 

@@ -14,6 +14,10 @@ void ApplicationController::startScreenshot(uint32_t now) {
     view_.dismissNotice(ApplicationView::Notice::ScreenshotSaved);
     lv_refr_now(nullptr);
     display_.settle(); // The frame just drawn is on screen: front() is it.
+#if defined(OPENOSC_MCU_AT32F403A)
+    // No frame in RAM to copy (the ZT702S's panel keeps the picture): refused.
+    if (!display_.frame()) { view_.notify(Tooltip::Unavailable, tr(TextId::MsgScreenshotCancelled),now); return; }
+#endif
     auto *snapshot=screenshot::previewMemory();
     std::memcpy(snapshot,display_.frame(),BmpImage::PixelBytes);
     if (!shots_.start(snapshot,data_.scopeArena())) {

@@ -407,6 +407,9 @@ size_t InstrumentBackend::meterPacket(const uint8_t *&data) const { return appli
 uint32_t InstrumentBackend::screenCapture() {
     auto &a = application_;
     const uint32_t now = Board::milliseconds();
+#if defined(OPENOSC_MCU_AT32F403A)
+    if (!a.display_.frame()) return 0; // ZT702S: no frame in RAM.
+#endif
     if (!a.uiReady_ || a.shots_.busy() || a.imageShowing_ || a.imageReader_.busy()) return 0; // Owned.
     const uint32_t ticket = a.screenLease_.take(now);
     if (!ticket) return 0; // Another stream's.

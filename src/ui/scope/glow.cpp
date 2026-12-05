@@ -9,6 +9,10 @@
 #endif
 
 namespace openosc::plot {
+#if defined(OPENOSC_MCU_AT32F403A)
+// ZT702S: no glow (its 12.5 KiB scratch does not fit); Model::configure keeps the option off.
+void Painter::glow(unsigned) {}
+#else
 namespace {
 constexpr int Radius = 6;
 constexpr unsigned RowWords = (MaximumWidth + 31) / 32;
@@ -231,4 +235,5 @@ void Painter::glow(unsigned channel) {
     lv_draw_sw_callback(layer_, &area_, &task.descriptor);
     ++model_.statistics().drawBatches;
 }
+#endif
 } // namespace openosc::plot

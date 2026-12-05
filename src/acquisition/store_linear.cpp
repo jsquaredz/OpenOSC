@@ -21,6 +21,7 @@ bool FrameStore::beginLinear(const FrameView &source,uint32_t now) {
     if (startLinear()) return true;
     halt(); mailbox_.cancel(); arena_.release(region_); region_=0; return false;
 }
+#if !defined(OPENOSC_MCU_AT32F403A) // The ZT702S's: src/platform/at32/frame_store_dma.cpp.
 bool FrameStore::startLinear() {
     LinearCopyPlan::Span span;
     if (!linearPlan_.next(span)) return false;
@@ -30,4 +31,5 @@ bool FrameStore::startLinear() {
     __DMB(); DMA2_Stream2->CR|=DMA_SxCR_EN;
     return true;
 }
+#endif
 } // namespace openosc::scope

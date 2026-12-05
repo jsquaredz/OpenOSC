@@ -10,7 +10,12 @@ struct ResetRecord {
     // StackOverflow: the application stack reached its guard above .bss (StackGuard).
     enum class Cause : uint32_t { None, Fault, Interrupt, InitFailure, Stall, StackOverflow };
     enum class Source : uint32_t { Recovery = 1, Application = 2 };
+#if defined(OPENOSC_MCU_AT32F403A)
+    // ZT702S: the same 256-byte retained block, at the top of the 224 KiB SRAM (ld/zt702s_application.ld).
+    static constexpr uint32_t Address = 0x20037f80, Magic = 0x57444f47; // "WDOG"
+#else
     static constexpr uint32_t Address = 0x2001ff80, Magic = 0x57444f47; // "WDOG"
+#endif
     uint32_t magic, cause, source, pc, lr, excReturn, cfsr, hfsr, detail, check;
 
     // Inline only: the fault handler seals a record without calling anything.
@@ -45,7 +50,11 @@ static_assert(sizeof(ResetRecord) <= 0x40, "ResetRecord must end below RecoveryR
 
 // A stacked exception frame is read only when all of its eight words lie in DTCM, word aligned.
 struct ExceptionFrame {
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr uintptr_t Begin = 0x20000000, End = 0x20038000;
+#else
     static constexpr uintptr_t Begin = 0x20000000, End = 0x20020000;
+#endif
     __attribute__((always_inline)) static inline bool readable(uintptr_t frame) {
         return !(frame & 3) && frame >= Begin && frame <= End - 32;
     }

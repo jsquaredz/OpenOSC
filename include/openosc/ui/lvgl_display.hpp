@@ -17,6 +17,7 @@ public:
     void render();
     void enabled(bool enabled);
     void settle();
+    // The picture on screen, for screenshots: null on the ZT702S, whose panel keeps it (no framebuffer).
     const uint16_t* frame() const { return front_; }
     uint32_t flushes() const { return flushes_; }
 private:

@@ -16,7 +16,7 @@ import board_config  # noqa: E402
 import font_pack  # noqa: E402
 import package_image as pi  # noqa: E402
 
-BOARDS = [board_config.load(name) for name in board_config.available()]
+BOARDS = [board_config.load(name) for name in board_config.recovery_boards()]
 
 
 def program(size=4096):

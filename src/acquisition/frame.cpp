@@ -5,7 +5,7 @@
 #include <cstring>
 #include <initializer_list>
 #if defined(__ARM_FEATURE_DSP)
-#include "stm32h7xx.h" // CMSIS-Core: the Cortex-M7 SIMD intrinsics.
+#include "openosc/platform/mcu.hpp" // CMSIS-Core: the Cortex-M SIMD intrinsics.
 #include <arm_acle.h>  // ACLE: the same instructions, not volatile, for those that leave the GE flags unread.
 #define OPENOSC_PAIR_SIMD 1
 #elif defined(OPENOSC_DSP_SIMD_EMULATION)

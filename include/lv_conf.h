@@ -2,6 +2,14 @@
 #define LV_CONF_H
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 #define LV_USE_OS LV_OS_NONE
+#if defined(OPENOSC_MCU_AT32F403A)
+// ZT702S (224 KiB SRAM): no DMA2D and no framebuffer. LVGL renders strips (LV_DISPLAY_RENDER_MODE_PARTIAL,
+// src/ui/at32/lvgl_display.cpp) and the heap is sized to the 42 KiB peak of the native UI review.
+#define LV_MEM_SIZE (44 * 1024U)
+#define LV_DEF_REFR_PERIOD 10
+#define LV_USE_DRAW_DMA2D 0
+#define LV_DRAW_DISPATCH_IDLE_HOOK openosc_render_idle
+#else
 #define LV_MEM_SIZE (60 * 1024U) /* Peak use 42 KiB in the native UI review; AXI also holds the 512 KiB arena. */
 // Temporary LVGL image/layer buffers can be handed to DMA2D as well as objects.
 #define LV_ATTRIBUTE_LARGE_RAM_ARRAY __attribute__((section(".lvgl_heap"), aligned(32)))
@@ -21,6 +29,7 @@
 // AXI and D2 SRAM (framebuffers, LVGL heap and draw buffers) are not cacheable (DmaMemory's MPU
 // regions); images DMA2D reads are in flash: no cache maintenance per transfer line.
 #define LV_DRAW_DMA2D_CACHE 0
+#endif
 // Rows of a skewed line's mask per blend (a steep 1..3 px stroke is one to a few bytes wide).
 #define LV_DRAW_SW_LINE_MASK_BYTES 320
 #if defined(__ARM_FEATURE_DSP)

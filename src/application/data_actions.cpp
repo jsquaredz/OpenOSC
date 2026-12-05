@@ -41,7 +41,7 @@ PreferencesResult ApplicationController::applyDataPreferences() {
     result.mode = data_.select(state_.mode);
     if (!result.mode) state_.mode = data_.measurementMode();
     Board::configurePe10(state_.mode == MeasurementMode::Generator);
-    if (previousMeasurement != data_.measurementMode() && usb_) usb_->profileChanged(HAL_GetTick());
+    if (previousMeasurement != data_.measurementMode() && usb_) usb_->profileChanged(Board::milliseconds());
     data_.selectInterleave(scope::InterleaveMode(prefs_.scope.interleave));
     auto request = InstrumentState::scope(prefs_);
     if (!request.frontend.enabled[unsigned(request.trigger.channel)])

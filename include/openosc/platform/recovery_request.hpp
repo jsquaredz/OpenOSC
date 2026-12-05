@@ -8,7 +8,11 @@ namespace openosc {
 // kind or CRC does not check is the menu request too.
 class RecoveryRequest {
 public:
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr uint32_t Address = 0x20037fc0, Magic = 0x52454356; // ZT702S: top of its SRAM.
+#else
     static constexpr uint32_t Address = 0x2001ffc0, Magic = 0x52454356;
+#endif
     static constexpr unsigned NameBytes = 48;
     // A Recovery that acts on an install request carries these words in its image (src/main.cpp, in a
     // .bootstrap section that ld/recovery_common.ld keeps); older ones do not.

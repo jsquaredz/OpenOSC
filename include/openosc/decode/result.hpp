@@ -29,7 +29,11 @@ enum class DecodeStatus : uint8_t { Idle, Decoding, Done, Cancelled, NoScale, Ou
 // One record's result: descriptors and their byte pool, filled in order, never evicted (plan §5.5).
 class ResultSet {
 public:
+#if defined(OPENOSC_MCU_AT32F403A)
+    static constexpr unsigned Events = 64, Pool = 512; // ZT702S: 2 KiB a set (records hold at most 32K points).
+#else
     static constexpr unsigned Events = 512, Pool = 4096;
+#endif
     void reset(const RecordKey &key, uint32_t settingsHash, Protocol protocol);
     // False once full: the event is counted as lost (EVT>), nothing stored is changed.
     bool append(const DecodeEvent &event);

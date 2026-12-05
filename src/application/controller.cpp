@@ -117,7 +117,9 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         self.data_.serviceBackground(now);
         self.prepareColumns();
     }, this);
+#if !defined(OPENOSC_MCU_AT32F403A)
     view_.waveform().columnCache(&plot::applicationColumns());
+#endif
     boot_diagnostics.stage = 10;
     if (uiReady_) {
         if (prefs_.useBuiltinTheme()) themes_.loadBuiltin();
@@ -132,12 +134,14 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         boot_diagnostics.error = 2; display_.enabled(false); setRemote(true);
     }
     // While a host enumerates the capture keeps quiet (usb::QuietAttach); DataAccess answers for it.
+#if !defined(OPENOSC_MCU_AT32F403A) // The ZT702S build has no USB device.
     struct CaptureQuiet final : usb::QuietClient {
         DataAccess &data;
         explicit CaptureQuiet(DataAccess &d) : data(d) {}
         bool quietCapture(bool quiet) override { return data.quietCapture(quiet); }
     } captureQuiet(data_);
     usb.quietWith(&captureQuiet); // Before any attach, the boot start's first.
+#endif
     usb.followClock(ClockControl::activeMode()); // The boot profile: a high one leaves USB data off.
     if (usb.allowed() && !usb.start()) boot_diagnostics.error = 3; // Accepted and waiting counts as started.
     boot_diagnostics.stage = 11;
@@ -159,7 +163,7 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         serviceShutdown(now);
         serviceBootGuard(now);
         usb.poll(now);
-#if defined(__arm__)
+#if defined(__arm__) && !defined(OPENOSC_MCU_AT32F403A) // The ZT702S has no wireless companion.
         serviceCompanion(Board::milliseconds(), serialEngine);
 #endif
         serviceUsbAuto(now); // USB controller Auto (GitHub #170): after the poll's host evidence.

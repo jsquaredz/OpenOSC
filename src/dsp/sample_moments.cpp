@@ -1,7 +1,7 @@
 #include "openosc/dsp/sample_moments.hpp"
 #include <cstring>
 #if defined(__ARM_FEATURE_DSP)
-#include "stm32h7xx.h" // CMSIS-Core: the Cortex-M7 SIMD intrinsics.
+#include "openosc/platform/mcu.hpp" // CMSIS-Core: the Cortex-M SIMD intrinsics.
 #define OPENOSC_DSP_SIMD 1
 #elif defined(OPENOSC_DSP_SIMD_EMULATION)
 #include "simd_emulation.hpp" // Native test only: the same intrinsics, modelled on a host.

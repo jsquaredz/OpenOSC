@@ -63,12 +63,21 @@ struct CaptureBuffer {
 // record survives an AutoSetup and comes back unchanged when it is cancelled or fails.
 class AcquisitionArena {
 public:
+#if defined(OPENOSC_MCU_AT32F403A)
+    // ZT702S (224 KiB SRAM): 4 x 8 KiB, a 32 KiB arena, half the stock firmware's 64 KiB capture
+    // ring: what fits beside the UI for now (docs/ZT702S_PORT.md). The AT32 capture driver, still to
+    // be written, sets the final layout.
+    static constexpr uint32_t BankBytes = 8192, Banks = 4, Bytes = BankBytes * Banks;
+    static constexpr uint32_t FullSpeedHeadroom = 512; // Points; see SamplePlan.
+    static constexpr uint32_t RollRingPoints = 4096, RollWindow = 4096; // Words: 1024 per lane in bank 0.
+#else
     static constexpr uint32_t BankBytes = 131072, Banks = 4, Bytes = BankBytes * Banks;
+    static constexpr uint32_t FullSpeedHeadroom = 4096; // Points; see SamplePlan.
+    static constexpr uint32_t RollRingPoints = 65536, RollWindow = 65536; // Words: 16384 per lane in bank 0.
+#endif
     static constexpr uint32_t TrialBytes = 16384;
     static constexpr uint32_t MaximumSegment = 32768; // Transfers; a power of two below the 16-bit NDTR limit.
     static constexpr uint32_t MaximumLaneTransfers = BankBytes; // One channel in the full-arena slot.
-    static constexpr uint32_t FullSpeedHeadroom = 4096; // Points; see SamplePlan.
-    static constexpr uint32_t RollRingPoints = 65536, RollWindow = 65536; // Words: 16384 per lane in bank 0.
     enum Region : uint8_t { SlotA = 1, SlotB = 2, RollCapture = 4, RollSnapshot = 8, Trial = 16 };
     static constexpr uint8_t Slots = SlotA | SlotB, Roll = RollCapture | RollSnapshot;
     // Standard: the four lanes in banks 0-3. Balanced (two channels only): two lanes in AHB and two

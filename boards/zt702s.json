@@ -1,0 +1,16 @@
+{
+  "build": {
+    "cpu": "cortex-m4",
+    "f_cpu": "240000000L",
+    "mcu": "at32f403avgt7"
+  },
+  "frameworks": [],
+  "name": "OpenOSC ZT702S",
+  "upload": {
+    "maximum_ram_size": 229376,
+    "maximum_size": 1040384,
+    "protocol": "custom"
+  },
+  "url": "https://www.arterychip.com/en/product/AT32F403A.jsp",
+  "vendor": "OpenOSC"
+}
