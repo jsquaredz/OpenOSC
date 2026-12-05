@@ -10,3 +10,6 @@ __pycache__/
 .vscode/extensions.json
 .vscode/ipch
 .vscode/.browse.c_cpp.db*
+
+# Local serial/SWD captures and firmware dumps: never commit.
+scripts/zt702s/captures/
