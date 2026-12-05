@@ -1,0 +1,24 @@
+# ZT702S (AT32F403A) drivers in Rust, linked into env:zt702s_firmware as a static library
+# (scripts/build.py builds it with cargo). No dependencies: registers are reached with volatile
+# reads and writes, so the build needs no crates.io access.
+[package]
+name = "openosc-zt702s"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "openosc_zt702s"
+path = "src/lib.rs"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+
+[profile.dev]
+panic = "abort"

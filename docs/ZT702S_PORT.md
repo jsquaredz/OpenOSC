@@ -31,10 +31,35 @@ the ZT703S and ZT706S images are unchanged.
 - `ld/zt702s_application.ld`: the memory map. It refuses to link with less than 16 KiB of stack.
 - `src/startup/at32/`: vectors (97 entries: the 16 core ones and IRQ 0 to 80) and `Reset_Handler`.
 - `src/platform/at32/`: clocks, SysTick, interrupts, watchdog (WDT), power latch, backlight (TMR4 CH2
-  on PD13), keys, SPI2 flash bus (polled), meter UART (USART1, 9600 baud), and stand-ins.
+  on PD13), keys, meter UART (USART1, 9600 baud), and stand-ins. The SPI2 flash bus calls the Rust
+  driver (below).
 - `src/display/at32/panel.cpp`: the ST7789V on the XMC bus. `src/ui/at32/lvgl_display.cpp`: LVGL in
   partial mode, drawing 320 x 6 strips straight to the panel.
 - `src/application/at32/bode_absent.cpp`: Bode refuses (no generator).
+
+## Rust drivers
+
+The rest of OpenOSC stays C++; new ZT702S drivers are written in Rust, in `rust/zt702s` (a `no_std`
+crate with no dependencies). The first is SPI2 to the SPI flash (`src/spi2.rs`); the C++ `SpiBus`
+keeps its interface and the storage admission rule and calls it.
+
+- **Setup:** Rust from https://rustup.rs, then `rustup target add thumbv7em-none-eabihf`.
+- **Build:** `pio run -e zt702s_firmware` runs cargo (`scripts/rust_drivers.py`) into
+  `.pio/build/zt702s_firmware/rust` and links the library. Only the crate's own object is linked, so
+  the C++ code keeps newlib's and libgcc's routines (cargo's archive also carries Rust's
+  compiler_builtins, whose libm would otherwise take over `sin`, `pow` and the like). The SPI driver
+  adds 256 bytes.
+- **ABI:** `include/openosc/platform/at32/rust_drivers.h`, kept by hand; each declaration matches a
+  `#[no_mangle] extern "C"` function. Rust calls back `openosc_board_service` and, on a panic,
+  `openosc_rust_panic` (resets), both in `src/platform/at32/rust_support.cpp`.
+- **Tests:** `cargo test` in `rust/zt702s` runs each driver's logic on the PC against a model of its
+  peripheral (the logic is written against a small trait; the hardware is one implementation of it).
+
+## Emulator
+
+`python3 scripts/emulator.py --board 702` shows the ZT702S build's screens (its memory cuts, the 8K
+record length) on the PC; add `--script KEYS --shot out.png` for a headless capture. It draws the real
+views with synthetic readings; the ST7789V driver and the strip rendering are not in it.
 
 ## Not done yet
 

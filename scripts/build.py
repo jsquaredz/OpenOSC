@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import subprocess
 import sys
 
 Import("env")
@@ -51,6 +52,15 @@ env.Append(LINKFLAGS=["-flto", "-nostartfiles", "-mfloat-abi=hard", fpu,
                       "--specs=nano.specs", "--specs=nosys.specs",
                       "-Wl,-Map," + env.subst("$BUILD_DIR/firmware.map")])
 env.Append(LIBPATH=[str(root / "ld")], LIBS=["c", "gcc", "nosys"])
+if at32:
+    # The ZT702S's new drivers are Rust (rust/zt702s): only the crate's own object is linked, so the
+    # C++ code keeps newlib's and libgcc's routines (rust_drivers.own_objects).
+    import rust_drivers  # noqa: E402
+    try:
+        rust_library = rust_drivers.build(root, env.subst("$BUILD_DIR"), env.subst("$AR"))
+    except (OSError, subprocess.CalledProcessError, rust_drivers.RustBuildError) as error:
+        sys.exit(f"Rust drivers: {error}")
+    env.Append(LIBPATH=[str(rust_library)], LIBS=[rust_drivers.LIBRARY])
 for folder in (() if at32 else ("vendor/hal/Src", "vendor/usb/Core/Src", "vendor/usb/Class/MSC/Src")):
     env.BuildSources(env.subst("$BUILD_DIR/") + folder, str(root / folder))
 env.BuildSources(env.subst("$BUILD_DIR/vendor/fatfs"), str(root / "vendor/fatfs"),

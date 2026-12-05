@@ -8,6 +8,7 @@ The preview does not display or validate the device's external BMP icons.
   python3 scripts/emulator.py --dump-theme my.json      # write the stock theme.json to start from
   python3 scripts/emulator.py --theme my.json           # use my.json, reloaded every time it is saved
   python3 scripts/emulator.py --script m,h --shot a.png # headless: apply keys, write the screen, no window
+  python3 scripts/emulator.py --board 702               # the ZT702S build (its memory cuts)
 
 Keys: m scope/meter, F1-F4 (or 1-4) meter function, Up/Down value (scope: CH1 frequency), o OL,
 h HOLD, d meter display, f digits face, b bar graph, a statistics (both off: large reading),
@@ -35,6 +36,23 @@ FLAGS = ["-O1", "-g", "-DLV_CONF_INCLUDE_SIMPLE=1", "-DOPENOSC_BOARD=703", "-DOP
          "-Ivendor/cmsis", *[f"-D{d}" for d in cmsis_dsp.DEFINES]]
 CC = ["gcc", "-std=c99", *FLAGS]
 CXX = ["g++", "-std=c++17", "-Wall", "-Wextra", *FLAGS]
+
+
+def use_board(model):
+    """--board 702: the ZT702S's build (OPENOSC_MCU_AT32F403A: its memory cuts, 512-point FFT), in its
+    own build folder."""
+    global BUILD, FLAGS, CC, CXX
+    if model == 703:
+        return
+    BUILD = ROOT / f"build/emulator-{model}"
+    FLAGS = [f for f in FLAGS if not f.startswith("-DARM_") and f != "-DOPENOSC_BOARD=703"]
+    FLAGS += [f"-DOPENOSC_BOARD={model}"]
+    if model == 702:
+        FLAGS += ["-DOPENOSC_MCU_AT32F403A", *[f"-D{d}" for d in cmsis_dsp.AT32_DEFINES if d.startswith("ARM_")]]
+    else:
+        FLAGS += [f"-D{d}" for d in cmsis_dsp.DEFINES if d.startswith("ARM_")]
+    CC = ["gcc", "-std=c99", *FLAGS]
+    CXX = ["g++", "-std=c++17", "-Wall", "-Wextra", *FLAGS]
 
 # theme.json: the firmware's parser, encoder and migration, and the JSON helpers they use.
 THEME = ["src/settings/theme_parser.cpp", "src/settings/theme_json.cpp", "src/settings/theme_migration.cpp",
@@ -81,7 +99,10 @@ def main(argv=None):
     output.add_argument("--dump-theme", help="write the stock theme.json to this path and exit")
     parser.add_argument("--script", help="comma-separated keys to apply headless")
     output.add_argument("--shot", help="write the screen to this PNG after --script, without a window")
+    parser.add_argument("--board", type=int, choices=(702, 703, 706), default=703,
+                        help="the board whose build to show (default 703)")
     args = parser.parse_args(argv)
+    use_board(args.board)
     if args.script is not None and not args.shot:
         parser.error("--script requires --shot")
     if args.dump_theme and args.theme:

@@ -13,3 +13,6 @@ __pycache__/
 
 # Local serial/SWD captures and firmware dumps: never commit.
 scripts/zt702s/captures/
+
+# cargo test output (the firmware build puts its Rust objects under .pio/).
+rust/*/target/
