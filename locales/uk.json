@@ -136,6 +136,7 @@
             "short": "Вліво в меню"
         },
         "settings_swap_ch1_ch2": "Поміняти CH1/CH2",
+        "settings_adjustment_popups": {"full": "Спливаючі значення налаштування", "short": "Спливаючі значення"},
         "settings_scope_shortcuts": {
             "full": "Швидкі клавіші осцилографа",
             "short": "Клавіші осцилографа"
@@ -1170,13 +1171,10 @@
             "full": "Калібрування",
             "short": "Калібрув."
         },
-        "match_check_tones": "Перевірка тонами",
-        "match_median_improvement": "Медіанне покращення",
         "match_reference": "Еталон",
         "match_reference_frequency": "Опорна частота",
-        "match_passed": "Пройдено: {count}",
+        "match_sine_error_limit": "Похибка синуса / межа",
         "match_fit_step": "Підгонка {step}/{steps}",
-        "match_check_step": "Перевірка {step}/{steps}",
         "interleave_offset_saved_at": "Зміщення чергування {offset} збережено ({mhz} MHz)",
         "interleave_not_quiet": "Великий шум на вході ({spread} од.): заземліть CH1",
         "interleave_clipped": "Вхід на межі АЦП: заземліть CH1, не збережено",
@@ -1350,6 +1348,7 @@
         "boot_guard_not_confirmed_saved": "Старт на 360 MHz не підтверджено; задано тактування 200 MHz",
         "pretrigger_value": "Передтригер {value}",
         "pretrigger_for_run": "Передтригер {value} для RUN",
+        "adjustment_for_run": "{parameter} для RUN",
         "pretrigger_at_maximum": "Передтригер 100%",
         "pretrigger_at_minimum": "Передтригер 0%",
         "midpoint_needs_capture": "Для 50% потрібен завершений запис каналу",
@@ -1521,6 +1520,7 @@
             "short": "FFT повна частота"
         },
         "controls_fft_averages": "Усереднення FFT",
+        "controls_fft_thd": "THD",
         "controls_counter_source": "Лічильник",
         "controls_counter_average": "Усереднення показів",
         "controls_counter_decimals": "Десяткові знаки",
