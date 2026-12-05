@@ -31,32 +31,16 @@ A good bug report lets someone else see the same problem. Please include:
 Do not attach your factory block backup (`FACTORY_BOOT_08000000.bin`). It contains your unit's own
 calibration and is not needed for bug reports.
 
-## Testing on ZT706S
-
-The ZT706S build runs on users' devices, but the maintainer does not own one and many features are
-untested on that model. If you own a ZT706S, test reports are especially valuable. You can back up
-the factory block first (optional, see the [README](README.md#optional-back-up-the-factory-block))
-and open an issue with your results, even if everything works.
-
 ## Building
 
-Install [PlatformIO](https://platformio.org/), then run:
+This fork builds the ZT-702S only. Install [PlatformIO](https://platformio.org/), then run:
 
 ```sh
-pio run
+pio run -e zt702s_firmware
 ```
 
-This builds Recovery and the firmware for both devices. See [Building](README.md#building) for the
-output files. To build one device only, run `pio run -e recovery -e firmware` (ZT703S).
-
-The board definitions live in `config/boards/*.json`. After changing one, regenerate the derived
-files:
-
-```sh
-python3 scripts/generate_board_config.py
-```
-
-The build stops with an error if the generated files are out of date.
+or, without PlatformIO, `python3 boards/zt702s/build.py` with arm-none-eabi-gcc 12 or newer on the `PATH`.
+The result is `build/zt702s/702S-OPENOSC.ZTK`; see [boards/zt702s](boards/zt702s/README.md).
 
 ## Running tests
 
@@ -76,13 +60,14 @@ in `platformio.ini`.
 
 1. For anything larger than a small fix, open an issue first so we can agree on the approach.
 2. Keep each pull request focused on one change.
-3. Make sure `pio run` builds all four environments without new warnings.
+3. Make sure `pio run -e zt702s_firmware` builds without new warnings and every part still fits.
 4. Test on hardware when the change affects the device behaviour, and say which model you used.
    If you could not test, say so.
 5. Follow the style of the surrounding code: C++17, no exceptions, no RTTI and no heap
    allocation outside LVGL.
 6. Do not modify the code in `vendor/`, except to update a third-party component as a whole.
-7. Do not add code that writes to the factory block (`0x08000000`–`0x0801FFFF`).
+7. Do not add code that writes to the factory bootloader (`0x080C0000`–`0x080D1FFF`), the first 4 KiB
+   (`0x08000000`–`0x08000FFF`) or the calibration (`0x080FF000` and above).
 
 ## Contribution Licensing
 

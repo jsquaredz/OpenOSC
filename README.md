@@ -11,20 +11,17 @@
 <a href="https://upstar.dev/r/bve/OpenOSC"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/rank-card-dark.svg"><img alt="Upstar" src="https://upstar.dev/badge/bve/OpenOSC/rank-card.svg" width="250" height="55"></picture></a>
 <a href="https://upstar.dev/t/embedded/week/2026-11-23"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/award/embedded-dark.svg"><img alt="Upstar: #3 Riser Of The Week in Embedded, November 23–29, 2026" src="https://upstar.dev/badge/bve/OpenOSC/award/embedded.svg" width="250" height="55"></picture></a>
 
-Open-source firmware for the **ZT703S** and **ZT706S** handheld oscilloscope multimeters.
+Open-source firmware for the **ZOYI ZT-702S** (also sold as the XEAST **XE-702S**), a one-channel
+handheld oscilloscope multimeter.
 
-> **This fork adds the one-channel ZT-702S / XE-702S:** see [boards/zt702s](boards/zt702s/README.md).
-
-OpenOSC replaces the stock application with its own oscilloscope, multimeter and signal generator
-firmware. It also adds a small Recovery bootloader that updates the firmware from a USB drive.
+> **This is a ZT-702S-only fork** of [bve/OpenOSC](https://github.com/bve/OpenOSC), built on
+> [nightfly0815's ZT-702S port](https://github.com/nightfly0815/OpenOSC). The ZT703S and ZT706S build
+> targets, their STM32 drivers and their Recovery bootloader are removed here; for those models use
+> [bve/OpenOSC](https://github.com/bve/OpenOSC). Install, keys and build: [boards/zt702s](boards/zt702s/README.md).
+> Some text below is upstream's and still speaks of the ZT703S and ZT706S.
 
 **Documentation:** the [wiki](https://github.com/bve/OpenOSC/wiki) has a user guide for every
 instrument, the SCPI reference, troubleshooting and pages for contributors.
-
-> **Status:** work in progress. ZT703S is the main development and test device.
-> **ZT706S:** I don't have one. Users run it, but many features are untested on that model.
-> **Clones of the ZT703S and ZT706S** should work too: install the files for the model they are based on.
-> If something does not work on a clone, please [open an issue](https://github.com/bve/OpenOSC/issues/new/choose).
 
 > [!WARNING]
 > **OpenOSC is in active development.** Use the stock firmware if you need its established operation.

@@ -1,3 +1,7 @@
+> **In this ZT-702S-only fork** `scripts/build_firmware.py` is removed. Use the `esp32c3-addon` files of the
+> [bve/OpenOSC release](https://github.com/bve/OpenOSC/releases) the firmware is built on, or build them in a
+> checkout of bve/OpenOSC.
+
 # OpenOSC Wireless Module
 
 This ESP-IDF project runs on the ESP32-C3 SuperMini. Both the ZT703S and ZT706S use the same add-on image and expose **Settings → Wireless Module**. Install the OpenOSC firmware for your instrument model. Hardware tests used the ZT703S.
