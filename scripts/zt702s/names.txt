@@ -1,0 +1,116 @@
+; Names for functions in the ZT702S stock application (ZOYI-702S-FW-V58, base 0x08001000).
+; Format: <address> <name> [comment]. Used by annotate.py. Vector handlers are named automatically.
+; Library names follow the Artery AT32F403A firmware library where the code matches its behaviour.
+08001190 Reset_Handler Keil start-up: SystemInit, then __main
+0800117c __main Keil C library entry: set SP, scatter-load RAM, then main
+08003860 SystemInit enables the FPU, resets the clock tree, sets VTOR = 0x08001000
+08008c1c main
+080020a0 DMA1_Channel2_IRQHandler scope capture DMA (GPIOB.IDT -> RAM)
+080025f0 EXINT9_5_IRQHandler PB8: trigger input
+080038e4 TMR1_BRK_TMR9_IRQHandler 100 Hz tick
+08003908 TMR1_OVF_TMR10_IRQHandler 100 Hz tick
+08003d34 USART1_IRQHandler multimeter link, 9600 8N1
+0800392c TMR8_OVF_TMR13_IRQHandler
+08003954 TMR8_TRG_HALL_TMR14_IRQHandler 100 Hz tick
+08005afc ensure_224k_sram if USD.EOPB0 is not 0, reprogram it to 0 (224 KiB SRAM; takes effect after reset)
+08007924 modules_init runs the 17-entry module table at 0x0801D524: init functions by level 0-15, then start functions
+0801a120 scheduler_run_once calls every task in the linked list at *(0x20000580); main loops on it
+08012dd0 delay_busy busy loop, r0 * 2000 iterations
+0801a9a6 micros TMR2 counter: free-running 1 MHz (PSC 239 at 240 MHz)
+; ST STM32F10x standard peripheral library (the firmware uses ST's library on the AT32)
+08002bdc GPIO_Init
+08003264 GPIO_ReadInputDataBit
+08003276 GPIO_ResetBits
+0800327a GPIO_SetBits
+08003490 RCC_AHBPeriphClockCmd
+080034b0 RCC_APB1PeriphClockCmd
+080034d0 RCC_APB2PeriphClockCmd
+08003768 SetSysClock
+08003770 SetSysClockTo240
+08003450 NVIC_PriorityGroupConfig
+080033e0 NVIC_Init
+08003464 PWR_BackupAccessCmd
+08003294 IWDG_Enable
+080032a4 IWDG_WriteAccessCmd
+080032b0 IWDG_ReloadCounter
+080032c0 IWDG_SetPrescaler
+080032cc IWDG_SetReload
+08003cb8 TIM_TimeBaseInit
+08003d80 USART_Cmd
+08003d98 USART_DMACmd
+08003daa USART_GetFlagStatus
+08003e18 USART_ITConfig
+08003e64 USART_Init
+08003f78 USART_StructInit
+; Board helpers
+080033c0 lcd_write_cmd 16-bit write to LCD_CMD (0x6001FFFE)
+080033cc lcd_write_data 16-bit write to LCD_DATA (0x60020000)
+08003320 lcd_read_data
+08016644 tmr4_set_ch1 TMR4.C1DT: PWM on PD12
+08016650 tmr4_set_ch2 TMR4.C2DT: PWM on PD13
+08019a70 usart1_write blocking send of r1 bytes from r0
+0801a28c spi2_transfer send one byte on SPI2, return the byte received
+; Modules (from the table at 0x0801D524: name, init, start, level)
+0801aa04 thread_init
+0801a9fa thread_start
+08012ff4 led_init
+08019b24 lcd_init
+08012de4 lcd_start
+08011914 gpio_init
+08011918 gpio_start
+0800c5d4 dac_init
+0800c5c4 dac_start
+08018ee4 gpio2_init second "gpio" module: sets up TMR1-5, TMR12, TMR13
+08018e70 gpio2_start
+080110d8 exit_init "exit" module: external interrupt (trigger on PB8)
+080110cc exit_start
+08009d88 adc_init
+08011aa8 grid_init
+08010490 grid_start
+08019660 osc_ui_init
+0800c568 osc_ui_start
+080180c4 osc_thread_start
+080181f4 osc_thread_task the task the scheduler treats specially
+08012468 osc_key_init
+080121bc osc_key_start
+08013d84 osc_param_init
+08013d80 osc_param_start
+08013698 osc_measure_init
+08013684 osc_measure_start
+0801372c osc_menu_init
+08013728 osc_menu_start
+08011170 osc_fft_init
+0801116c osc_fft_start
+0801422c storage_init third "gpio" module (level 15): SPI flash and FAT file system
+0801404c storage_start SPI flash ID, sector count, f_mount, f_mkfs on failure, create folders
+; FatFs (ChaN) and SPI flash
+08007010 f_mount
+08006964 f_mkfs
+08006860 f_mkdir
+08007258 f_setlabel
+0801a354 spi_flash_init SPI2 on PB13-PB15, chip select PB12
+0801a498 spi_flash_read_id JEDEC ID
+; Scope capture
+0800c84c capture_stop disables the capture DMA channels and TMR14
+0800c6e4 capture_start (re)arms the capture DMA; main calls it with 0
+08016790 post_trigger_timer_start TMR14 one-shot: stop the capture after the post-trigger samples
+0801113c trigger_irq_enable EXINT line 8 (PB8) on (1) or off (0)
+08002424 DMA_GetITStatus
+08002300 DMA_ClearITPendingBit
+0800231c DMA_ClearFlag
+080026a8 EXTI_GetITStatus
+08002690 EXTI_ClearITPendingBit
+0800269c EXTI_ClearFlag
+08001556 copy_bytes memcpy-like: (dst, src, count)
+; Multimeter link
+0800c9d4 dmm_parse_frame 18-byte frame: 0xFF header, bytes 0-16 summed with end-around carry, checksum in byte 17
+0801ab48 usart1_init 9600 8N1 on PA9/PA10, DMA1 ch5 receive, idle-line interrupt
+08003dc4 USART_GetITStatus
+; Power and board
+080058cc power_and_charge_poll reads PE3 (power key) and PC11 (charge status, inferred); acts on a change
+08015f54 read_board_straps PC1-PC3 with pull-downs: hardware variant flag at state+0xB4
+0800a354 power_key_check powers off after PE3 reads low several times in a row
+08015af4 backlight_set level 0-3: TMR4 CH2 (PD13) duty 30/50/80/100%; any other value: off
+08015340 settings_save writes the state at 0x2002D2A4 to SETTINGS_PAGE_1
+08011246 flash_write_page (page address, source)
+0801453c pc14_write PC14: set high at boot, driven low at power-off
