@@ -416,12 +416,12 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     const auto loop = loopActive && liveSecondary && !relative && !result.peerRelative
                           ? dmm::CurrentLoop::evaluate(result, loopSettings) : dmm::CurrentLoopReading{};
     const char *loopTag = loopTagText(loop.state);
-    char loopCurrent[32] = "";
+    char loopCurrent[64] = ""; // The mA, its unit and a tag (a translated tag is up to ~32 UTF-8 bytes).
     const bool loopScaled = loop.valid() && loopSettings.scaledPrimary();
     if (loopScaled) {
         char number[24];
         if (dmm::CurrentLoop::formatNumber(loop, loopSettings, number, sizeof number)) {
-            std::snprintf(loopCurrent, sizeof loopCurrent, "%s %s%s%s", text, shownUnit ? shownUnit : "", *loopTag ? " " : "", loopTag);
+            std::snprintf(loopCurrent, sizeof loopCurrent, "%.16s %.8s%s%.32s", text, shownUnit ? shownUnit : "", *loopTag ? " " : "", loopTag);
             std::snprintf(text, sizeof text, "%s", number);
             shownUnit = dmm::CurrentLoop::unitText(loopSettings);
         }
@@ -470,11 +470,11 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     // Secondary readout under the digits: in 4-20 mA mode the mapped value and its tag (or, with the
     // mapped value in the digits, the loop current and its tag), and for a custom span the input
     // span's percentage on the right; otherwise DC current shows Ah.
-    char secondaryLeft[32] = "", secondaryRight[32] = "";
+    char secondaryLeft[64] = "", secondaryRight[32] = "";
     const bool showLiveSecondary = liveSecondary;
     if (loopActive) {
         if (loop.valid()) {
-            if (loopScaled && *loopCurrent) std::snprintf(secondaryLeft, sizeof secondaryLeft, "%s", loopCurrent);
+            if (loopScaled && *loopCurrent) std::memcpy(secondaryLeft, loopCurrent, sizeof secondaryLeft);
             else dmm::CurrentLoop::formatMapped(loop, loopSettings, loopTag, secondaryLeft, sizeof secondaryLeft);
             if (!loopSettings.isDefaultPercent()) dmm::CurrentLoop::formatPercent(loop, secondaryRight, sizeof secondaryRight);
         }
@@ -482,9 +482,10 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
         dmm::ChargeCounter::format(context.charge->ampereHours(), secondaryLeft, sizeof secondaryLeft);
     }
     // MIN/MAX/AVG may leave out a unit the live reading shows beside its digits.
-    // (Not with the mapped loop value in the digits: MIN/MAX/AVG stay in mA.)
-    const char *sharedUnit = state == DataStatus::Ok && !loopScaled && !lv_obj_is_hidden(elements.get(ElementId::Unit))
-                                 ? shownUnit : nullptr;
+    // With the mapped loop value in the digits, MIN/MAX/AVG stay in mA: the mA line right above them
+    // carries that unit for them (as the unit beside the digits does otherwise).
+    const char *sharedUnit = state != DataStatus::Ok ? nullptr : loopScaled ? "mA"
+                           : !lv_obj_is_hidden(elements.get(ElementId::Unit)) ? shownUnit : nullptr;
     host_.meterSummary().update(result, context.display != 2 && (context.showStatistics || context.display == 1) ? statistics : nullptr,
                                 look_.color(MeterRole::Mode), reference, relative, result.peerRelative, secondaryLeft, sharedUnit,
                                 context.gauge, showLiveSecondary, secondaryRight);

@@ -27,7 +27,8 @@ A state tag follows the secondary value when the current is outside the span:
 | `FAULT LO` | 1.0 to 3.6 mA | NAMUR NE43 only: the transmitter signals a fault. With NE43, `LOW` covers 3.6 to 4 mA. |
 | `FAULT HI` | 21.0 mA and above | NAMUR NE43 only: the transmitter signals a fault. With NE43, `HIGH` covers 20 to 21 mA. |
 
-The meter's own overload still shows `OL`, separately from these tags. The bar graph and the analog
+MIN, MAX and AVG are always in mA. With **Large digits: Scaled** they take their unit from the mA line
+above them. The meter's own overload still shows `OL`, separately from these tags. The bar graph and the analog
 dial show the span from 0 to 100 %, following the transfer function.
 
 ## Settings
