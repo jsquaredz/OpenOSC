@@ -963,7 +963,7 @@
         "current_loop_square_root": "开方",
         "current_loop_namur": "NAMUR NE43",
         "current_loop_readout": "大数字",
-        "current_loop_scaled": "换算值",
+        "current_loop_scaled": "工程值",
         "current_loop_custom": "自定义",
         "loop_span_open": "断线",
         "loop_span_fault_low": "故障低",
