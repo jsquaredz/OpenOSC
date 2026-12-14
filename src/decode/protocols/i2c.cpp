@@ -8,6 +8,38 @@ constexpr uint8_t RiseInUnit = 1u << 0, FallInUnit = 1u << 1, FragmentLow = 1u <
 constexpr uint32_t Read = 1u << 0, TenBit = 1u << 1, AddressNack = 1u << 2, BeganSr = 1u << 3, EndedSr = 1u << 4,
                    EndedStop = 1u << 5, SummaryMask = 0x00FFFF00u;
 }
+uint8_t I2cDecoder::crc8(uint8_t crc, uint8_t byte) {
+    crc ^= byte;
+    for (unsigned i = 0; i < 8; ++i) crc = uint8_t(crc & 0x80u ? (crc << 1) ^ 0x07u : crc << 1);
+    return crc;
+}
+bool I2cDecoder::pecCalculated(const ResultSet &set, unsigned index, uint8_t &calc) {
+    if (index >= set.count()) return false;
+    const DecodeEvent &end = set.event(index);
+    if (end.kind != I2cTransaction || !hasPec(end) || !end.count || end.payload == 0xFFFF) return false;
+    unsigned head = index; // The message's first row: back across its CONT rows and Sr segments.
+    for (;;) {
+        const DecodeEvent &e = set.event(head);
+        const bool cont = e.flags & DecodeEvent::Continued;
+        if (!cont && !(e.aux & AuxBeganSr)) break;
+        if (head == 0) return false; // Its START is before the record.
+        const DecodeEvent &before = set.event(head - 1);
+        if (before.kind != I2cTransaction || (!cont && !(before.aux & AuxEndedSr))) return false;
+        --head;
+    }
+    uint8_t crc = 0;
+    for (unsigned i = head; i <= index; ++i) {
+        const DecodeEvent &e = set.event(i);
+        if (!(e.flags & DecodeEvent::Continued)) {
+            if (e.aux & AuxTenBit) return false;
+            crc = crc8(crc, uint8_t((e.field << 1) | (e.aux & AuxRead)));
+        }
+        const unsigned bytes = i == index ? e.count - 1u : e.count;
+        for (unsigned k = 0; k < bytes && e.payload != 0xFFFF; ++k) crc = crc8(crc, *set.pool(uint16_t(e.payload + k)));
+    }
+    calc = crc;
+    return true;
+}
 bool I2cDecoder::configure(const I2cOptions &options) {
     options_ = options;
     configured_ = options.valid();
@@ -24,6 +56,7 @@ void I2cDecoder::start(ResultSet &result, int level) {
     fragment_ = fragmentAmbiguous_ = readNack_ = seenFall_ = seenCondition_ = false;
     unit_ = 0;
     earlyCount_ = 0;
+    crc_ = crcBefore_ = lastData_ = 0; crcUnusable_ = false;
     initialLevel(0, level);
     result.initialLevel = int8_t(level);
 }
@@ -62,6 +95,8 @@ void I2cDecoder::clock(const Transition &t, bool ambiguous, ResultSet &result) {
         return;
     }
     if ((unit_ & FallInUnit) && t.index - sclFall_ < MinHalfPeriod) lowRate(result);
+    if (options_.timeoutPoints && phase_ != Phase::Idle && seenFall_ && t.index - sclFall_ > options_.timeoutPoints)
+        mark(SyncError, result); // SMBus: SCL low past tTIMEOUT (25 ms), the devices reset their interface.
     if (phase_ != Phase::Idle && seenFall_ && minHigh_ && t.index - sclFall_ > uint64_t(minHigh_) * options_.stretchRatio)
         mark(Note, result); // SCL held low (clock stretching).
     sclRise_ = t.index;
@@ -155,6 +190,7 @@ void I2cDecoder::begin(uint32_t index, bool repeated, ResultSet &result) {
     phase_ = Phase::Address;
     bits_ = 0; shift_ = 0; nacked_ = 0; firstNack_ = 0xFF; dataBytes_ = 0;
     minHigh_ = 0; readNack_ = false;
+    if (!repeated) { crc_ = crcBefore_ = 0; crcUnusable_ = false; } // An SMBus message's PEC runs from its START.
     unit_ = 0; // The SCL edges before the START / Sr are not this unit's.
 }
 void I2cDecoder::close(uint32_t index, uint32_t endBits, ResultSet &result) {
@@ -164,6 +200,15 @@ void I2cDecoder::close(uint32_t index, uint32_t endBits, ResultSet &result) {
     // the address phase not finished: no addressed transfer at all.
     if (bits_ > 1 || phase_ == Phase::Address || phase_ == Phase::AddressLow) flags |= Framing;
     e.aux |= endBits;
+    if (options_.smbus && endBits == EndedStop && options_.pec != SmbusPec::Off && phase_ == Phase::Data && dataBytes_ &&
+        !(flags & Framing) && !(e.aux & AddressNack)) { // The message's last byte: its PEC?
+        if (crcUnusable_) { if (options_.pec == SmbusPec::On) flags |= NotChecked; }
+        else {
+            const bool match = crcBefore_ == lastData_;
+            if (match || options_.pec == SmbusPec::On) e.aux |= AuxPec;
+            if (!match && options_.pec == SmbusPec::On) flags |= CheckFailed;
+        }
+    }
     const bool tenBitWrite = (e.aux & TenBit) && !(e.aux & Read) && phase_ == Phase::Data;
     lastTenBit_ = endBits == EndedSr && tenBitWrite ? uint16_t(e.field) : 0xFFFF;
     writer_.end(result, index, flags);
@@ -175,7 +220,9 @@ void I2cDecoder::byte(uint32_t index, ResultSet &result) {
     const bool nack = shift_ & 1;
     if (phase_ == Phase::Address) {
         auto &e = writer_.edit(result);
+        pecByte(value);
         if ((value & 0xF8) == 0xF0) { // 11110xx: a 10-bit address, its two high bits here.
+            crcUnusable_ = true; // SMBus addresses are 7-bit.
             const uint32_t high = (value >> 1) & 3u;
             e.aux |= TenBit | (value & 1u);
             if (!(value & 1)) { e.field = high << 8; phase_ = Phase::AddressLow; }
@@ -195,10 +242,12 @@ void I2cDecoder::byte(uint32_t index, ResultSet &result) {
     if (phase_ == Phase::AddressLow) {
         auto &e = writer_.edit(result);
         e.field |= value;
+        pecByte(value);
         if (nack) { e.aux |= AddressNack; e.flags |= NoAck; }
         phase_ = Phase::Data;
         return;
     }
+    pecByte(value); lastData_ = value;
     writer_.push(result, value, byteFirst_, index);
     auto &e = writer_.edit(result);
     const bool read = e.aux & Read;
@@ -218,7 +267,8 @@ void I2cDecoder::finish(uint32_t samples, ResultSet &result) {
     while (queue_.pop(item, CoincidenceQueue::Pop::End)) process(item, result);
     replayEarly(result); // SCL never moved: those SDA edges stay unclassified.
     if (phase_ != Phase::Idle) {
-        writer_.end(result, samples, DecodeEvent::Cut); // No STOP in the record.
+        // No STOP in the record (an SMBus PEC On message: its PEC not seen).
+        writer_.end(result, samples, uint16_t(DecodeEvent::Cut | (options_.smbus && options_.pec == SmbusPec::On ? NotChecked : 0)));
         phase_ = Phase::Idle;
     }
     flushFragment(samples, result);

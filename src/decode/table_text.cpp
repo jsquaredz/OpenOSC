@@ -1,6 +1,7 @@
 #include "openosc/decode/table_text.hpp"
 #include "openosc/decode/protocols/can_fd_view.hpp"
 #include "openosc/decode/protocols/dmx.hpp"
+#include "openosc/decode/protocols/i2c.hpp"
 #include "openosc/decode/protocols/mavlink.hpp"
 #include "openosc/decode/protocols/onewire.hpp"
 #include "openosc/decode/protocols/modbus.hpp"
@@ -358,9 +359,62 @@ const char *modbusFunction(unsigned code) {
     default: return "";
     }
 }
-// Detail: the lines of an event's own protocol fields (two, CAN frames more), then its thresholds.
+bool smbus(const ResultSet &set, const DecodeEvent &e) { return e.kind == I2cTransaction && set.protocol() == Protocol::Smbus; }
+// SMBus 3.2 section 6.5: the SMBus message a transaction is, told by its shape (a write ending in Sr is the
+// command of the read after it), then its PEC. Words are sent low byte first.
+void smbusLine(const ResultSet &set, unsigned index, Writer &w) {
+    const auto &e = set.event(index);
+    if (e.aux & I2cDecoder::AuxAddressNack) { w.add("no device answers"); return; }
+    const bool read = e.aux & I2cDecoder::AuxRead, pec = I2cDecoder::hasPec(e) && payload(e);
+    const unsigned n = payload(e) ? e.count - (pec ? 1u : 0u) : 0u; // The data bytes, the PEC left out.
+    const auto b = [&](unsigned i) { return element(set, e, i); };
+    if (e.field == 0x0C && read && n >= 1) w.add("Alert Response from 0x%02X", b(0) >> 1);
+    else if (e.field == 0x08 && !read && n == 3) w.add("Host Notify from 0x%02X %04X", b(0) >> 1, b(1) | b(2) << 8);
+    else if (!read && (e.aux & I2cDecoder::AuxEndedSr)) {
+        if (n == 0) w.add("write, then read");
+        else if (n == 1) w.add("cmd %02X, then read", b(0));
+        else w.add("cmd %02X + %u bytes, then read", b(0), n - 1);
+    } else if (!read) {
+        if (n == 0) w.add("Quick Command (write)");
+        else if (n == 1) w.add("Send Byte %02X", b(0));
+        else if (n == 2) w.add("Write Byte cmd %02X %02X", b(0), b(1));
+        else if (n == 3) w.add("Write Word cmd %02X %04X", b(0), b(1) | b(2) << 8);
+        else if (b(1) == n - 2) w.add("Block Write cmd %02X %u B", b(0), n - 2);
+        else w.add("Write cmd %02X %u bytes", b(0), n - 1);
+    } else if (!(e.aux & I2cDecoder::AuxBeganSr)) {
+        if (n == 0) w.add("Quick Command (read)");
+        else if (n == 1) w.add("Receive Byte %02X", b(0));
+        else w.add("Receive %u bytes", n);
+    } else {
+        unsigned j = index; // The write before the Sr: the previous transaction, CONT rows passed.
+        while (j > 0 && (set.event(j - 1).flags & DecodeEvent::Continued)) --j;
+        const DecodeEvent *c = j > 0 && j - 1 < index ? &set.event(j - 1) : nullptr;
+        if (c && (c->kind != I2cTransaction || (c->aux & I2cDecoder::AuxRead) || !(c->aux & I2cDecoder::AuxEndedSr) ||
+                  c->field != e.field || !payload(*c)))
+            c = nullptr;
+        if (!c) w.add("read %u bytes after Sr", n);
+        else {
+            const unsigned cmd = element(set, *c, 0), written = c->count - 1u;
+            if (written == 0 && n == 1) w.add("Read Byte cmd %02X %02X", cmd, b(0));
+            else if (written == 0 && n == 2) w.add("Read Word cmd %02X %04X", cmd, b(0) | b(1) << 8);
+            else if (written == 0 && n >= 1 && b(0) == n - 1) w.add("Block Read cmd %02X %u B", cmd, n - 1);
+            else if (written == 0) w.add("Read cmd %02X %u bytes", cmd, n);
+            else if (written == 2 && n == 2) w.add("Process Call cmd %02X %04X", cmd, b(0) | b(1) << 8);
+            else w.add("Block Process Call cmd %02X", cmd);
+        }
+    }
+    if (pec) {
+        uint8_t calc = 0;
+        if (!(e.flags & CheckFailed)) w.add("  PEC %02X ok", b(e.count - 1));
+        else if (I2cDecoder::pecCalculated(set, index, calc)) w.add("  PEC %02X!=%02X", b(e.count - 1), calc);
+        else w.add("  PEC %02X bad", b(e.count - 1));
+    } else if (e.flags & NotChecked) w.add("  PEC n/c");
+}
+// Detail: the lines of an event's own protocol fields (two, SMBus transactions three, CAN frames more),
+// then its thresholds.
 unsigned protocolLines(const ResultSet &set, unsigned index) {
     const auto &e = set.event(index);
+    if (smbus(set, e)) return 3;
     if (e.kind != CanFrame) return 2;
     return (e.field & canfd::Fdf) ? 6 : 3;
 }
@@ -495,6 +549,7 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
     const auto &e = set.event(index);
     if (e.kind == CanFrame) { canLine(set, index, s, n, w); return; }
     if (sdi12(e.kind)) { sdi12Line(set, index, s, n, w); return; }
+    if (n == 2 && smbus(set, e)) { smbusLine(set, index, w); return; }
     if (n == 0) {
         switch (protocolOf(e.kind)) {
         case 1: {
@@ -507,7 +562,7 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
         }
         case 2:
             w.add("addr 0x%0*X %s %s SDA CH%u", (e.aux & 2) ? 3 : 2, unsigned(e.field), (e.aux & 1) ? "read" : "write",
-                  (e.aux & 2) ? "10b" : "7b", s.i2c.sdaChannel + 1u);
+                  smbus(set, e) ? "SMBus" : (e.aux & 2) ? "10b" : "7b", s.i2c.sdaChannel + 1u);
             return;
         case 3:
             w.add("mode %u %u bit %s  no CS  SCLK CH%u", s.spi.mode, s.spi.bits, s.spi.msbFirst ? "MSB" : "LSB", s.spi.clockChannel + 1u);
@@ -806,10 +861,10 @@ void TableText::header(const ResultSet *set, const Unit &unit, Line &out) {
 const char *TableText::code(const DecodeEvent &e) {
     const unsigned protocol = protocolOf(e.kind);
     if (e.flags & StuffError) return "STF";
-    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame || e.kind == MavlinkFrame || e.kind == CrsfFrame || e.kind == DshotFrame || e.kind == DshotTelemetry || e.kind == Sdi12Response ? "CRC" : protocol == 6 ? "LEN" : "CHK";
+    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame || e.kind == MavlinkFrame || e.kind == CrsfFrame || e.kind == DshotFrame || e.kind == DshotTelemetry || e.kind == Sdi12Response ? "CRC" : protocol == 6 ? "LEN" : e.kind == I2cTransaction ? "PEC" : "CHK";
     if (e.flags & ParityError) return "PE";
     if (e.flags & Framing) return protocol == 1 || protocol == 4 || protocol == 6 || protocol == 12 || protocol == 13 || protocol == 14 || e.kind == ModbusFrame ? "FE" : "FRM";
-    if (e.flags & SyncError) return protocol == 6 || protocol == 7 || protocol == 8 || protocol == 9 || protocol == 10 || e.kind == Sdi12Break ? "TIM" : "SYN";
+    if (e.flags & SyncError) return protocol == 6 || protocol == 7 || protocol == 8 || protocol == 9 || protocol == 10 || e.kind == Sdi12Break || e.kind == I2cTransaction ? "TIM" : "SYN";
     if (e.flags & NoAck) return protocol == 5 ? "ACK" : "NAK";
     if (e.kind == UartBreak || e.kind == DmxBreak || e.kind == Sdi12Break) return "BRK";
     if (e.flags & Truncated) return "EVT>";
@@ -933,7 +988,7 @@ bool TableText::detail(const ResultSet &set, unsigned index, const Settings &s, 
     const bool rate = set.samplesPerSecond.valid();
     char a[24] = "?", b[24] = "?";
     switch (line) {
-    case 0: w.add("#%u of %u  %s", index + 1, set.count(), kindName(e.kind)); return true;
+    case 0: w.add("#%u of %u  %s", index + 1, set.count(), smbus(set, e) ? "SMBus transaction" : kindName(e.kind)); return true;
     case 1:
         if (e.kind == Dcf77Frame && (e.flags & Note) && e.first == 0 && e.last == 0) {
             w.add("history (scrolled off Roll window)");
