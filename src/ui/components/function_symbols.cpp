@@ -73,6 +73,7 @@ FunctionSymbols::Symbol FunctionSymbols::of(dmm::Function f, bool beeper) {
     case F::Diode: return beeper ? S::DiodeBeeper : S::Diode;
     case F::Capacitance: return S::Capacitor;
     case F::Temperature: return S::Temperature;
+    case F::CurrentLoop: return S::CurrentLoop;
     default: return S::Unknown;
     }
 }
@@ -82,6 +83,7 @@ int FunctionSymbols::width(Symbol s, int height, bool bare) {
     if (quantity(s, q)) return Elements::textWidth(q.letters, fontSize(height)) + height / 8 + markWidth(height);
     if (s == S::DiodeBeeper) return 2 * height;
     if (s == S::Temperature) return temperatureWidth(temperatureFont(height));
+    if (s == S::CurrentLoop) return Elements::textWidth(bare ? "4-20" : "%", fontSize(height));
     if (s == S::Unknown) return Elements::textWidth("?", fontSize(height));
     return height;
 }
@@ -136,6 +138,7 @@ void FunctionSymbols::draw(lv_layer_t *layer, Symbol s, int x, int y, int height
     case S::DiodeBeeper: diode(pen); sounder({layer, float(x + height), float(y), height / 24.f, color}); break;
     case S::Capacitor: capacitor(pen); break;
     case S::Temperature: text(TemperatureGlyph); break;
+    case S::CurrentLoop: text(bare ? "4-20" : "%"); break;
     default: text("?"); break;
     }
 }

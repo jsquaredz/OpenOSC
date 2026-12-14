@@ -40,6 +40,7 @@
         "function_milliamps_dc": "Miliampery DC",
         "function_milliamps_ac": "Miliampery AC",
         "function_thermocouple": "Termopara",
+        "function_current_loop": "4-20 mA",
         "dial_thousand_counts": "x1000 zliczeń",
         "face_ibm": {
             "full": "IBM",
@@ -995,6 +996,15 @@
         "voltage_warning_dc": "Próg DC",
         "voltage_warning_ac": "Próg AC",
         "voltage_warning_color": "Kolor odczytu",
+        "current_loop_row": "Pętla 4-20 mA",
+        "current_loop_title": "PĘTLA 4-20 mA",
+        "current_loop_notice": "Zakres dla 4 mA i 20 mA",
+        "current_loop_low": "Wartość 4 mA",
+        "current_loop_high": "Wartość 20 mA",
+        "current_loop_reset": "Resetuj do 0-100%",
+        "current_loop_reset_done": "Zakres 4-20 mA zresetowany do 0-100%",
+        "loop_span_low": "NIS",
+        "loop_span_high": "WYS",
         "voltage_warning_notice": {
             "full": "Znak ostrzegawczy przy przekroczeniu progu",
             "note": "The DMM draws a high-voltage sign by the function sign at V DC/V AC readings at or above these thresholds"

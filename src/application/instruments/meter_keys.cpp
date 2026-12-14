@@ -111,15 +111,26 @@ void ApplicationController::meterKeys(uint32_t keys, uint32_t now) {
         else if (next == F::Temperature) notifyJunctionWindow(now);
         return;
     }
+    if ((keys & Keypad::F4) && meter.latest().sequence && meter.latest().currentInput) {
+        auto next = F::MilliampsDc;
+        if (current == F::MilliampsDc) next = F::MilliampsAc;
+        else if (current == F::MilliampsAc) next = F::CurrentLoop;
+        if (!meterFunctionChosen(data_.selectDmmFunction(next), origin, now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
+        return;
+    }
     if (!meterFunctionChosen(data_.sendDmmGroup(group), origin, now))
         view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
 }
-// The function the DMM reports now, as its screen tells it apart (Temperature for a thermocouple reading).
+// The function the DMM reports now, as its screen tells it apart (Temperature for a thermocouple reading,
+// CurrentLoop for the 4-20 mA overlay on mA DC).
 MeterFunctionPopup::Mode ApplicationController::meterMode() const {
     const auto &meter = data_.meter();
     const auto &latest = meter.latest();
     if (!latest.sequence) return {};
-    return {meter.thermocouple() ? dmm::Function::Temperature : dmm::Functions::identify(latest), dmm::Functions::vfc(latest)};
+    if (meter.thermocouple()) return {dmm::Function::Temperature, false};
+    const auto identified = dmm::Functions::identify(latest);
+    const auto function = meter.currentLoop() && identified == dmm::Function::MilliampsDc ? dmm::Function::CurrentLoop : identified;
+    return {function, dmm::Functions::vfc(latest)};
 }
 // An F1-F4 command: accepted, it waits for the function the DMM reports (GitHub #395), with the DMM's Adjustment
 // pop-ups on (GitHub #418).
@@ -193,7 +204,7 @@ ui::MeterProperties ApplicationController::meterProperties() const {
         prefs_.meter.readingFace(), prefs_.meter.shownPalette(), &activeTheme(), prefs_.meter.hold.mode)
         .barGraph(prefs_.meter.bar).barUnit(prefs_.meter.barUnit).temperature(prefs_.meter.temperature).mcuJunction(meter.mcuJunction())
         .session(session.recording(), session.recording() ? uint32_t(session.log().elapsedUs(data_.nowUs()) / 1000000) : 0)
-        .voltageWarning(prefs_.meter.voltageWarning.enabled).diodeTones(prefs_.meter.diodeTones)
+        .voltageWarning(prefs_.meter.voltageWarning.enabled).currentLoop(prefs_.meter.currentLoop).diodeTones(prefs_.meter.diodeTones)
         .readingLarge(prefs_.meter.largeReading).rememberFunction(prefs_.meterRememberFunction).f2Priority(prefs_.meter.f2Priority)
         .tonesSilent(diodeTonesSilent());
 }
@@ -252,6 +263,10 @@ void ApplicationController::meterPanelKeys(uint32_t keys, uint32_t now) {
         case Row::VoltageWarning:
             warningEditor_ = meterVoltageWarning();
             openPanel(Panel::MeterVoltageWarning, warningEditor_);
+            return;
+        case Row::CurrentLoop:
+            currentLoopEditor_ = meterCurrentLoop();
+            openPanel(Panel::MeterCurrentLoop, currentLoopEditor_);
             return;
         case Row::Appearance: // Customize: its own list, over the base the panel shows.
             appearanceEditor_ = meterAppearance();

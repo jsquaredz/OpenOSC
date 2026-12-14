@@ -191,6 +191,25 @@ void voltageWarning(JsonObject meter, const MeterPreferences &values) {
     array.add(values.voltageWarning.enabled); array.add(values.voltageWarning.dcVolts); array.add(values.voltageWarning.acVolts);
     array.add(values.voltageWarningColor < ColorCatalog::Swatches ? ColorCatalog::swatch(values.voltageWarningColor).key : ownColor);
 }
+// meter.current_loop (GitHub #276) as [low_tenths, high_tenths], absent at the 0.0..100.0 (%) default.
+// Each element stands alone: a wrong type or out-of-range value keeps its default.
+void currentLoop(JsonArrayConst array, dmm::CurrentLoopSettings &output) {
+    dmm::CurrentLoopSettings value;
+    auto take = [&](unsigned index, int16_t dmm::CurrentLoopSettings::*field) {
+        if (!array[index].is<int32_t>()) return;
+        const int32_t raw = array[index].as<int32_t>();
+        if (raw < dmm::CurrentLoopSettings::MinimumTenths || raw > dmm::CurrentLoopSettings::MaximumTenths) return;
+        value.*field = int16_t(raw);
+    };
+    take(0, &dmm::CurrentLoopSettings::lowTenths);
+    take(1, &dmm::CurrentLoopSettings::highTenths);
+    output = value;
+}
+void currentLoop(JsonObject meter, const dmm::CurrentLoopSettings &values) {
+    if (values == dmm::CurrentLoopSettings{}) return;
+    auto array = meter.createNestedArray("current_loop");
+    array.add(values.lowTenths); array.add(values.highTenths);
+}
 // scope.decoder: every field optional; an invalid one (type, name, range) keeps the decoder's
 // defaults whole, never rejects the file (the decoder is not worth losing the Scope's settings).
 // The protocols' own parameters in an object each; LIN's lengths as 64 hex digits (one an ID).
@@ -435,6 +454,7 @@ bool InstrumentJson::parse(JsonObjectConst scope, JsonObjectConst meter, Prefere
     if (meter["hold"].is<JsonObjectConst>()) hold(meter["hold"].as<JsonObjectConst>(), output.meter.hold);
     if (meter["log"].is<JsonArrayConst>()) sessionLog(meter["log"].as<JsonArrayConst>(), output.meter.log);
     if (meter["voltage_warning"].is<JsonArrayConst>()) voltageWarning(meter["voltage_warning"].as<JsonArrayConst>(), output.meter);
+    if (meter["current_loop"].is<JsonArrayConst>()) currentLoop(meter["current_loop"].as<JsonArrayConst>(), output.meter.currentLoop);
     // meter.diode_tones (GitHub #49): only on a board with the capability; a wrong type keeps it off.
     if (board::Current::Features.diodeTones && meter["diode_tones"].is<bool>()) output.meter.diodeTones = meter["diode_tones"].as<bool>();
     if (const auto temperature = meter["temperature"].as<JsonObjectConst>(); !temperature.isNull()) {
@@ -601,6 +621,7 @@ void InstrumentJson::encode(JsonObject scope, JsonObject meter, const Preference
     hold(meter, values.meter.hold);
     sessionLog(meter, values.meter.log);
     voltageWarning(meter, values.meter);
+    currentLoop(meter, values.meter.currentLoop);
     if (board::Current::Features.diodeTones && values.meter.diodeTones) meter["diode_tones"] = true; // Absent while off.
     const auto &temperature = values.meter.temperature;
     if (!(temperature == dmm::TemperatureSettings{})) {

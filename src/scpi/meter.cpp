@@ -24,7 +24,8 @@ constexpr FunctionName functions[] = {
     {dmm::Function::Diode,"DIOD","CONFigure:DIODe"}, {dmm::Function::Capacitance,"CAP","CONFigure:CAPacitance"},
     {dmm::Function::MillivoltsDc,"MVOLT","CONFigure:MVOLtage:DC"}, {dmm::Function::MillivoltsAc,"MVOLT AC","CONFigure:MVOLtage:AC"},
     {dmm::Function::MilliampsDc,"MCURR","CONFigure:MCURrent:DC"}, {dmm::Function::MilliampsAc,"MCURR AC","CONFigure:MCURrent:AC"},
-    {dmm::Function::Temperature,"TEMP","CONFigure:TEMPerature"}
+    {dmm::Function::Temperature,"TEMP","CONFigure:TEMPerature"},
+    {dmm::Function::CurrentLoop,"LOOP","CONFigure:LOOP"}
 };
 }
 void Engine::meterReading(bool secondary) {

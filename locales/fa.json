@@ -1615,6 +1615,7 @@
         "function_thermocouple": {
             "full": "ترموکوپل"
         },
+        "function_current_loop": {"full": "4-20 mA"},
         "function_voltage_ac": {
             "full": "ولتاژ AC"
         },
@@ -4516,6 +4517,15 @@
         "voltage_warning_notice": {
             "full": "علامت خطر در آستانه یا بالاتر از آن"
         },
+        "current_loop_row": {"full": "بازه 4-20 mA"},
+        "current_loop_title": {"full": "بازه 4-20 mA"},
+        "current_loop_notice": {"full": "تنظیم مقدار 4 mA و 20 mA"},
+        "current_loop_low": {"full": "مقدار 4 mA"},
+        "current_loop_high": {"full": "مقدار 20 mA"},
+        "current_loop_reset": {"full": "بازنشانی به 0-100%"},
+        "current_loop_reset_done": {"full": "بازه 4-20 mA به 0-100% بازنشانی شد"},
+        "loop_span_low": {"full": "کم"},
+        "loop_span_high": {"full": "زیاد"},
         "voltage_warning_row": {
             "full": "هشدار ولتاژ"
         },
