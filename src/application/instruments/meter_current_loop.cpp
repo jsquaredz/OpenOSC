@@ -29,6 +29,7 @@ void ApplicationController::meterCurrentLoopKeys(uint32_t keys, uint32_t now) {
 void ApplicationController::applyMeterCurrentLoop(const dmm::CurrentLoopSettings &settings, uint32_t now) {
     if (!settings.valid() || settings == prefs_.meter.currentLoop) return;
     prefs_.meter.currentLoop = settings;
+    data_.meter().configureCurrentLoop(settings); // The CSV log's loop columns.
     changed(now);
     dataRefresh_ = true;
 }

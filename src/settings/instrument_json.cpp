@@ -191,24 +191,31 @@ void voltageWarning(JsonObject meter, const MeterPreferences &values) {
     array.add(values.voltageWarning.enabled); array.add(values.voltageWarning.dcVolts); array.add(values.voltageWarning.acVolts);
     array.add(values.voltageWarningColor < ColorCatalog::Swatches ? ColorCatalog::swatch(values.voltageWarningColor).key : ownColor);
 }
-// meter.current_loop (GitHub #276) as [low_tenths, high_tenths], absent at the 0.0..100.0 (%) default.
-// Each element stands alone: a wrong type or out-of-range value keeps its default.
+// meter.current_loop (GitHub #276) as [low_tenths, high_tenths, unit, flags], absent at the defaults
+// (4-20 mA, linear, 0.0..100.0 %, NAMUR off, mA in the digits). unit: dmm::LoopUnit's index; flags:
+// dmm::CurrentLoopSettings' bits (1 0-20 mA, 2 square root, 4 NAMUR NE43, 8 scaled digits, 16 whole
+// units). Files of the first prototype have the endpoints only. Each element stands alone: a wrong
+// type or out-of-range value keeps its default.
 void currentLoop(JsonArrayConst array, dmm::CurrentLoopSettings &output) {
-    dmm::CurrentLoopSettings value;
-    auto take = [&](unsigned index, int16_t dmm::CurrentLoopSettings::*field) {
+    using S = dmm::CurrentLoopSettings;
+    S value;
+    auto take = [&](unsigned index, int32_t S::*field) {
         if (!array[index].is<int32_t>()) return;
         const int32_t raw = array[index].as<int32_t>();
-        if (raw < dmm::CurrentLoopSettings::MinimumTenths || raw > dmm::CurrentLoopSettings::MaximumTenths) return;
-        value.*field = int16_t(raw);
+        if (raw < S::MinimumTenths || raw > S::MaximumTenths) return;
+        value.*field = raw;
     };
-    take(0, &dmm::CurrentLoopSettings::lowTenths);
-    take(1, &dmm::CurrentLoopSettings::highTenths);
+    take(0, &S::lowTenths);
+    take(1, &S::highTenths);
+    if (array[2].is<uint8_t>() && array[2].as<uint8_t>() < unsigned(dmm::LoopUnit::Count)) value.unit = dmm::LoopUnit(array[2].as<uint8_t>());
+    if (array[3].is<uint8_t>() && !(array[3].as<uint8_t>() & ~S::KnownFlags)) value.flags = array[3].as<uint8_t>();
     output = value;
 }
 void currentLoop(JsonObject meter, const dmm::CurrentLoopSettings &values) {
     if (values == dmm::CurrentLoopSettings{}) return;
     auto array = meter.createNestedArray("current_loop");
     array.add(values.lowTenths); array.add(values.highTenths);
+    array.add(unsigned(values.unit)); array.add(unsigned(values.flags));
 }
 // scope.decoder: every field optional; an invalid one (type, name, range) keeps the decoder's
 // defaults whole, never rejects the file (the decoder is not worth losing the Scope's settings).

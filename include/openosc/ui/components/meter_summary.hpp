@@ -72,7 +72,7 @@ public:
                 const char *secondaryRight = nullptr);
     void bar(const dmm::Result &result, DataStatus status, uint32_t accent,
              const dmm::RelativeReading *relative = nullptr, dmm::TemperatureAxis *axis = nullptr,
-             bool currentLoop = false) {
+             const dmm::CurrentLoopSettings *currentLoop = nullptr) {
         bar_.update(result, status, accent, relative, axis, currentLoop);
     }
     // MIN, MAX, AVG (tests).

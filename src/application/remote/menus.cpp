@@ -60,7 +60,10 @@ constexpr Token WarningTokens[] = {
     {"WARNING", WarningRow::Enabled}, {"WARNDC", WarningRow::Dc}, {"WARNAC", WarningRow::Ac}, {"WARNCOLOR", WarningRow::Color}};
 using LoopRow = ui::MeterCurrentLoopProperties::Row;
 constexpr Token LoopTokens[] = {
-    {"LOOPLOW", LoopRow::Low}, {"LOOPHIGH", LoopRow::High}, {"LOOPRESET", LoopRow::Reset}};
+    {"LOOPPRESET", LoopRow::Preset}, {"LOOPLOW", LoopRow::Low}, {"LOOPHIGH", LoopRow::High},
+    {"LOOPUNIT", LoopRow::Unit}, {"LOOPRES", LoopRow::Resolution}, {"LOOPINPUT", LoopRow::Input},
+    {"LOOPXFER", LoopRow::Transfer}, {"LOOPNAMUR", LoopRow::Namur}, {"LOOPDIGITS", LoopRow::Readout},
+    {"LOOPRESET", LoopRow::Reset}};
 using LookRow = ui::MeterAppearanceProperties::Row;
 constexpr Token LookTokens[] = {
     {"LOOKPRESET", LookRow::Preset}, {"LOOKBASE", LookRow::Base}, {"LOOKELEMENT", LookRow::Element}, {"LOOKCOLOR", LookRow::Color},

@@ -1073,6 +1073,28 @@ int main(int argc, char **argv) {
         begin("dmm-current-loop-analog");
         view.multimeter(loopReading, false, DataStatus::Ok, loopContext);
         shot(display);
+        // The mapped value in the large digits, the mA and its tag under them; NAMUR NE43's fault and
+        // open-loop tags; square-root flow on a wide whole-unit span.
+        loopContext.display = 0;
+        loopReading.primary = {0.012, Quantity::Current, DataStatus::Ok};
+        std::strcpy(loopReading.mainText, "12.000"); loopReading.rawMagnitude = 12000;
+        loopContext.loopSettings = {320, 2120, dmm::LoopUnit::Fahrenheit, dmm::CurrentLoopSettings::ScaledPrimary};
+        begin("dmm-current-loop-scaled");
+        view.multimeter(loopReading, false, DataStatus::Ok, loopContext);
+        shot(display);
+        loopReading.primary = {0.0215, Quantity::Current, DataStatus::Ok};
+        std::strcpy(loopReading.mainText, "21.500"); loopReading.rawMagnitude = 21500;
+        loopContext.loopSettings = {0, 1000, dmm::LoopUnit::Auto, dmm::CurrentLoopSettings::Namur};
+        begin("dmm-current-loop-namur");
+        view.multimeter(loopReading, false, DataStatus::Ok, loopContext);
+        shot(display);
+        loopReading.primary = {0.0002, Quantity::Current, DataStatus::Ok};
+        std::strcpy(loopReading.mainText, "0.200"); loopReading.rawMagnitude = 200;
+        loopContext.loopSettings = {0, 200000, dmm::LoopUnit::Cfm, uint8_t(dmm::CurrentLoopSettings::Namur |
+            dmm::CurrentLoopSettings::SquareRoot | dmm::CurrentLoopSettings::ScaledPrimary | dmm::CurrentLoopSettings::WholeNumbers)};
+        begin("dmm-current-loop-open");
+        view.multimeter(loopReading, false, DataStatus::Ok, loopContext);
+        shot(display);
         begin("dmm-trend");
         dmm::History trend;
         const auto interval = trend.spanUs() / dmm::History::Columns;
@@ -1119,6 +1141,10 @@ int main(int argc, char **argv) {
         shot(display);
         begin("dmm-current-loop-panel");
         view.properties(ui::MeterCurrentLoopProperties({-400, 1000}), ui::MeterCurrentLoopProperties::Low);
+        shot(display);
+        begin("dmm-current-loop-panel-options");
+        view.properties(ui::MeterCurrentLoopProperties({0, 20000, dmm::LoopUnit::Ppm, uint8_t(dmm::CurrentLoopSettings::WholeNumbers |
+            dmm::CurrentLoopSettings::Namur | dmm::CurrentLoopSettings::ScaledPrimary)}), ui::MeterCurrentLoopProperties::Readout);
         shot(display);
         begin("dmm-thermocouple");
         meterMenu.page(MeterPage::Temperature);

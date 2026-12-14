@@ -59,7 +59,8 @@ struct ScopePreferences {
 struct MeterPreferences {
     // display: 0 primary, 1 statistics (MIN/MAX/AVG always shown), 2 trend, 3 analog dial (appended: 0..2 keep their meaning).
     static constexpr uint32_t Displays = 4, Faces = 3, Palettes = 3, AnalogDisplay = 3;
-    uint32_t display = 0, statistics = 1, automatic = 1, range = 0;
+    // One byte each (all are small indices or flags): the 4-20 mA loop settings (GitHub #276) took the bytes.
+    uint8_t display = 0, statistics = 1, automatic = 1, range = 0;
     uint8_t bar = 1; // The 0-25 bar graph.
     // Measurement > Diode tones (GitHub #49, dmm::DiodeTones): off by default; boards without the
     // capability always keep it off. Packed with bar, face and palette into one 32-bit word so
@@ -112,7 +113,8 @@ struct MeterPreferences {
     static constexpr uint8_t DefaultWarningColor = ColorValue::Inherit;
     dmm::VoltageWarning voltageWarning;
     uint8_t voltageWarningColor = DefaultWarningColor;
-    // Measurement > 4-20 mA loop (GitHub #276): low (4 mA) and high (20 mA) span endpoints in tenths.
+    // Measurement > 4-20 mA loop (GitHub #276): span endpoints in tenths, unit, input span, transfer,
+    // NAMUR NE43 and which value the large digits show (dmm::CurrentLoopSettings).
     dmm::CurrentLoopSettings currentLoop;
     static constexpr bool warningColorValid(uint8_t color) { return color < ColorCatalog::Swatches || color == ColorValue::Inherit; }
     bool analog() const { return display == AnalogDisplay; } // Which of the two orders shows.

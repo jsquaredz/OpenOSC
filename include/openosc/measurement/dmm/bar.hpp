@@ -1,4 +1,5 @@
 #pragma once
+#include "openosc/measurement/dmm/current_loop.hpp"
 #include "openosc/measurement/dmm/ranges.hpp"
 #include "openosc/measurement/dmm/relative.hpp"
 #include "openosc/measurement/dmm/resolution.hpp"
@@ -56,7 +57,7 @@ struct BarReading {
     }
     static BarReading from(const Result &result, DataStatus health,
                            const RelativeReading *relative = nullptr, TemperatureAxis *axis = nullptr,
-                           bool currentLoop = false) {
+                           const CurrentLoopSettings *currentLoop = nullptr) {
         BarReading bar;
         const bool loop = currentLoop && !result.peerRelative &&
                           !(relative && relative->matches(result)) &&
@@ -88,7 +89,10 @@ struct BarReading {
         if (bar.status != DataStatus::Ok) return bar;
         if (!result.primary.valid()) { bar.status = DataStatus::Unsupported; return bar; }
         if (loop) {
-            const double percent = (result.primary.si * 1000.0 - 4.0) * 100.0 / 16.0;
+            // The input span's share, square-rooted with the transfer (the bar follows the mapped value).
+            const double zero = currentLoop->zeroMa();
+            const double fraction = (result.primary.si * 1000.0 - zero) / (CurrentLoopSettings::HighMa - zero);
+            const double percent = (currentLoop->squareRoot() ? std::sqrt(std::clamp(fraction, 0.0, 1.0)) : fraction) * 100.0;
             if (!std::isfinite(percent)) { bar.status = DataStatus::Unsupported; return bar; }
             bar.counts = int(std::lround(std::clamp(percent * 10.0, 0.0, double(full))));
             return bar;

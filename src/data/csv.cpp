@@ -24,6 +24,16 @@ bool quote(const char *input, size_t limit, char *output, size_t capacity) {
     output[n] = 0;
     return true;
 }
+// A loop column's value: fixed at 4 decimals (no exponent: spreadsheets read it as typed), trailing
+// zeros dropped ("50", "122.5", "-3.125").
+bool plain(double value, char *output, size_t capacity) {
+    if (!Decimal::fixed(value, 4, output, capacity)) return false;
+    size_t n = std::strlen(output);
+    while (n && output[n - 1] == '0') output[--n] = 0;
+    if (n && output[n - 1] == '.') output[--n] = 0;
+    if (!std::strcmp(output, "-0")) std::strcpy(output, "0");
+    return true;
+}
 } // namespace
 const char *Csv::quantity(Quantity value) {
     switch (value) {
@@ -43,7 +53,19 @@ const char *Csv::quantity(Quantity value) {
         return "unknown";
     }
 }
-size_t Csv::dmm(const dmm::Result &result, bool hold, char *out, size_t capacity) {
+const char *Csv::loopState(dmm::LoopSpanState state) {
+    switch (state) {
+    case dmm::LoopSpanState::Open: return "open";
+    case dmm::LoopSpanState::FaultLow: return "fault_low";
+    case dmm::LoopSpanState::Below: return "low";
+    case dmm::LoopSpanState::InSpan: return "in_span";
+    case dmm::LoopSpanState::Above: return "high";
+    case dmm::LoopSpanState::FaultHigh: return "fault_high";
+    case dmm::LoopSpanState::Overload: return "overload";
+    default: return "";
+    }
+}
+size_t Csv::dmm(const dmm::Result &result, bool hold, char *out, size_t capacity, const dmm::CurrentLoopSettings *loop) {
     if (!out || !capacity)
         return 0;
     char unit[28], text[36], number[40]{};
@@ -55,10 +77,24 @@ size_t Csv::dmm(const dmm::Result &result, bool hold, char *out, size_t capacity
     char timestamp[24];
     if (!Decimal::integer(result.timestampUs, timestamp, sizeof timestamp))
         return 0;
-    const int n = std::snprintf(out, capacity, "%s,%lu,%u,%s,%s,%s,%s,%u,%u,%u\r\n", timestamp,
+    // The loop's columns: values to 0.0001 (the screen rounds them further), the unit quoted ("WC).
+    char loopPercent[40]{}, loopValue[40]{}, loopUnit[16]{};
+    const char *loopWord = "";
+    if (loop) {
+        const auto reading = dmm::CurrentLoop::evaluate(result, *loop);
+        loopWord = loopState(reading.state);
+        if (reading.valid()) {
+            const char *unitText = dmm::CurrentLoop::unitText(*loop);
+            if (!plain(reading.percent, loopPercent, sizeof loopPercent) || !plain(reading.mapped, loopValue, sizeof loopValue) ||
+                (*unitText && !quote(unitText, sizeof loopUnit, loopUnit, sizeof loopUnit)))
+                return 0;
+        }
+    }
+    const int n = std::snprintf(out, capacity, "%s,%lu,%u,%s,%s,%s,%s,%u,%u,%u,%s,%s,%s,%s\r\n", timestamp,
                                 static_cast<unsigned long>(result.sequence), unsigned(result.primary.status),
                                 quantity(result.primary.quantity), number, unit, text,
-                                unsigned(result.packetHold), unsigned(hold), unsigned(result.peerRelative));
+                                unsigned(result.packetHold), unsigned(hold), unsigned(result.peerRelative),
+                                loopPercent, loopValue, loopUnit, loopWord);
     return n > 0 && size_t(n) < capacity ? size_t(n) : 0;
 }
 size_t Csv::scope(const scope::FrameView &frame, size_t index, char *out, size_t capacity) {
