@@ -76,7 +76,7 @@ const char *lineRole(Protocol p, bool first, const decoding::Settings &s) { // T
     case Protocol::Dcf77: return "DCF";
     case Protocol::Sdi12: return "DATA";
     case Protocol::Mdio: return (s.channel == 0) == first ? "MDC" : "MDIO";
-    case Protocol::I2c: return (s.i2c.sdaChannel == 0) == first ? "SDA" : "SCL";
+    case Protocol::I2c: case Protocol::Smbus: return (s.i2c.sdaChannel == 0) == first ? "SDA" : "SCL";
     case Protocol::Spi: return (s.spi.clockChannel == 0) == first ? "SCLK" : tr(TextId::DecoderDataLine);
     case Protocol::Can: return "RXD";
     case Protocol::Rs485: case Protocol::Dmx512: case Protocol::Modbus: return "RO";
@@ -113,6 +113,7 @@ void DecoderProperties::protocolRows() {
         add(R::UartFormat);
         break;
     case Protocol::I2c: add(R::Sda); break;
+    case Protocol::Smbus: add(R::Sda); add(R::SmbusPec); break; // The PEC row: Off, On, Auto.
     case Protocol::Spi:
         for (R r : {R::Sclk, R::SpiMode, R::WordBits, R::SpiOrder, R::WordStart}) add(r);
         add(s.spi.manual ? R::ManualStart : R::PauseNs);
@@ -160,7 +161,7 @@ void DecoderProperties::summary(char *output, size_t capacity) const {
     char source[24], rate[24] = "";
     if (s.difference()) std::snprintf(source, sizeof source, "%s", s.protocol == Protocol::Can ? "CANH-CANL" : "CH1-CH2");
     else {
-        const unsigned channel = s.protocol == Protocol::I2c ? s.i2c.sdaChannel : s.protocol == Protocol::Spi ? s.spi.clockChannel
+        const unsigned channel = s.protocol == Protocol::I2c || s.protocol == Protocol::Smbus ? s.i2c.sdaChannel : s.protocol == Protocol::Spi ? s.spi.clockChannel
                                : s.protocol == Protocol::Can ? unsigned(s.can.source) : s.channel;
         std::snprintf(source, sizeof source, "%s CH%u", lineRole(s.protocol, channel == 0, s), (channel & 1) + 1);
     }
@@ -232,7 +233,7 @@ TextId DecoderProperties::nameId(unsigned i) const {
     case R::WordStart: return T::DecoderWordStart;
     case R::PauseNs: return T::DecoderPause;
     case R::ManualStart: return T::DecoderStartPoint;
-    case R::LinChecksum: return T::DecoderChecksum;
+    case R::LinChecksum: case R::SmbusPec: return T::DecoderChecksum;
     case R::LinId: return T::DecoderIdLength;
     case R::CanSource: case R::Rs485Source: return T::TriggerSource;
     case R::CanBitrate: return T::DecoderBitRate;
@@ -308,6 +309,7 @@ unsigned DecoderProperties::options(unsigned i) const {
     case R::SpiMode: return 4;
     case R::WordBits: return 13;
     case R::LinLength: return decoding::LinSettings::MaximumLength + 1;
+    case R::SmbusPec: return 3;
     case R::CanSource: return unsigned(CanSource::Count);
     default: return 0;
     }
@@ -342,6 +344,7 @@ unsigned DecoderProperties::option(unsigned i) const {
     case R::Rs485Source: return unsigned(s.rs485.source);
     case R::Polarity: return s.rs485.inverted;
     case R::Dcf77Mode: return s.dcf77Carrier;
+    case R::SmbusPec: return s.smbusPec;
     case R::HysteresisMode: return unsigned(s.hysteresis);
     default: return 0;
     }
@@ -374,6 +377,7 @@ void DecoderProperties::optionName(unsigned i, unsigned index, char *output, siz
     case R::WordBits: std::snprintf(output, capacity, "%u", index + 4); break;
     case R::WordStart: text(index ? T::DecoderManualStart : T::DecoderAfterPause); break;
     case R::LinChecksum: text(index ? T::DecoderEnhanced : T::DecoderClassic); break;
+    case R::SmbusPec: text(index == 0 ? T::Off : index == 1 ? T::On : T::Auto); break; // SMBus PEC.
     case R::LinLength:
         if (index) std::snprintf(output, capacity, "%u", index);
         else text(T::Unknown);
@@ -433,6 +437,7 @@ bool DecoderProperties::choose(unsigned i, unsigned index) {
     case R::SpiOrder: s.spi.msbFirst = uint8_t(index); break;
     case R::WordStart: s.spi.manual = uint8_t(index); break;
     case R::LinChecksum: s.lin.enhanced = uint8_t(index); break;
+    case R::SmbusPec: s.smbusPec = uint8_t(index); break;
     case R::LinLength: s.lin.length(linId_, index); break;
     case R::CanSource: s.can.source = CanSource(index); break;
     case R::Rs485Source: s.rs485.source = Rs485Source(index); break;
