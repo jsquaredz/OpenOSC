@@ -417,7 +417,8 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
                           ? dmm::CurrentLoop::evaluate(result, loopSettings) : dmm::CurrentLoopReading{};
     const char *loopTag = loopTagText(loop.state);
     char loopCurrent[64] = ""; // The mA, its unit and a tag (a translated tag is up to ~32 UTF-8 bytes).
-    const bool loopScaled = loop.valid() && loopSettings.scaledPrimary();
+    // An open loop keeps the mA in the digits: there is no scaled value to show.
+    const bool loopScaled = loop.valid() && !loop.open() && loopSettings.scaledPrimary();
     if (loopScaled) {
         char number[24];
         if (dmm::CurrentLoop::formatNumber(loop, loopSettings, number, sizeof number)) {
@@ -442,7 +443,8 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     host_.functionIcon().warning(warning);
     const char *terminals = dmm::Terminals::forFunction(function);
     // The function as its sign; the row says only what the sign cannot: RMS, the jacks.
-    host_.functionIcon().show(function, result.kind == dmm::Kind::DiodeWithBeeper, look_.color(MeterRole::Function));
+    host_.functionIcon().show(function, result.kind == dmm::Kind::DiodeWithBeeper, look_.color(MeterRole::Function),
+                              function == dmm::Function::CurrentLoop && loopSettings.zeroBased());
     reading(text, state);
     // AC V.F.C. (the ZT706S's third F1 position) is V AC with its mark, as on the factory screen:
     // "VFC" first on the sign row (digital) or before the jacks at the top right (analog), and on the
@@ -473,7 +475,9 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     char secondaryLeft[64] = "", secondaryRight[32] = "";
     const bool showLiveSecondary = liveSecondary;
     if (loopActive) {
-        if (loop.valid()) {
+        if (loop.open()) {
+            std::snprintf(secondaryLeft, sizeof secondaryLeft, "%s", loopTag); // "OPEN" alone: no value, no percentage.
+        } else if (loop.valid()) {
             if (loopScaled && *loopCurrent) std::memcpy(secondaryLeft, loopCurrent, sizeof secondaryLeft);
             else dmm::CurrentLoop::formatMapped(loop, loopSettings, loopTag, secondaryLeft, sizeof secondaryLeft);
             if (!loopSettings.isDefaultPercent()) dmm::CurrentLoop::formatPercent(loop, secondaryRight, sizeof secondaryRight);

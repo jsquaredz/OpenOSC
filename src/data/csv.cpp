@@ -24,16 +24,6 @@ bool quote(const char *input, size_t limit, char *output, size_t capacity) {
     output[n] = 0;
     return true;
 }
-// A loop column's value: fixed at 4 decimals (no exponent: spreadsheets read it as typed), trailing
-// zeros dropped ("50", "122.5", "-3.125").
-bool plain(double value, char *output, size_t capacity) {
-    if (!Decimal::fixed(value, 4, output, capacity)) return false;
-    size_t n = std::strlen(output);
-    while (n && output[n - 1] == '0') output[--n] = 0;
-    if (n && output[n - 1] == '.') output[--n] = 0;
-    if (!std::strcmp(output, "-0")) std::strcpy(output, "0");
-    return true;
-}
 } // namespace
 const char *Csv::quantity(Quantity value) {
     switch (value) {
@@ -77,15 +67,17 @@ size_t Csv::dmm(const dmm::Result &result, bool hold, char *out, size_t capacity
     char timestamp[24];
     if (!Decimal::integer(result.timestampUs, timestamp, sizeof timestamp))
         return 0;
-    // The loop's columns: values to 0.0001 (the screen rounds them further), the unit quoted ("WC).
+    // The loop's columns at the screen's resolution (percent to 0.1, the value to the span's resolution),
+    // the unit quoted ("WC). An open loop (NAMUR NE43) has its state only: no value means anything there.
     char loopPercent[40]{}, loopValue[40]{}, loopUnit[16]{};
     const char *loopWord = "";
     if (loop) {
         const auto reading = dmm::CurrentLoop::evaluate(result, *loop);
         loopWord = loopState(reading.state);
-        if (reading.valid()) {
+        if (reading.valid() && !reading.open()) {
             const char *unitText = dmm::CurrentLoop::unitText(*loop);
-            if (!plain(reading.percent, loopPercent, sizeof loopPercent) || !plain(reading.mapped, loopValue, sizeof loopValue) ||
+            if (!dmm::CurrentLoop::formatPercentNumber(reading, loopPercent, sizeof loopPercent) ||
+                !dmm::CurrentLoop::formatNumber(reading, *loop, loopValue, sizeof loopValue) ||
                 (*unitText && !quote(unitText, sizeof loopUnit, loopUnit, sizeof loopUnit)))
                 return 0;
         }

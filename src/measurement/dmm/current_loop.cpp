@@ -86,12 +86,19 @@ bool CurrentLoop::formatMapped(const CurrentLoopReading &reading, const CurrentL
                   output, capacity);
 }
 
-bool CurrentLoop::formatPercent(const CurrentLoopReading &reading, char *output, size_t capacity) {
+bool CurrentLoop::formatPercentNumber(const CurrentLoopReading &reading, char *output, size_t capacity) {
     if (!output || !capacity) return false;
     output[0] = 0;
     if (!reading.valid()) return false;
+    return Decimal::fixed(cleanZero(reading.percent, 1), 1, output, capacity);
+}
+
+bool CurrentLoop::formatPercent(const CurrentLoopReading &reading, char *output, size_t capacity) {
     char number[24];
-    if (!Decimal::fixed(cleanZero(reading.percent, 1), 1, number, sizeof number)) return false;
+    if (!formatPercentNumber(reading, number, sizeof number)) {
+        if (output && capacity) output[0] = 0;
+        return false;
+    }
     return finish(std::snprintf(output, capacity, "%s%%", number), output, capacity);
 }
 } // namespace openosc::dmm

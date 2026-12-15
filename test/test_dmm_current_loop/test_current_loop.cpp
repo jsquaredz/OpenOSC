@@ -160,12 +160,14 @@ void test_namur_ne43_states() {
     for (const auto &c : cases) {
         const auto reading = CurrentLoop::evaluate(milliampsDc(c.ma), settings);
         TEST_ASSERT_EQUAL_MESSAGE(int(c.state), int(reading.state), "NAMUR NE43 state");
-        TEST_ASSERT_TRUE(reading.valid()); // A fault still shows its value.
+        TEST_ASSERT_TRUE(reading.valid());
+        // OPEN alone hides the value (screen and CSV); FAULT LO / FAULT HI still show theirs.
+        TEST_ASSERT_EQUAL(c.state == LoopSpanState::Open, reading.open());
     }
     char text[32];
-    const auto open = CurrentLoop::evaluate(milliampsDc(0.0), settings);
-    TEST_ASSERT_TRUE(CurrentLoop::formatMapped(open, settings, "OPEN", text, sizeof text));
-    TEST_ASSERT_EQUAL_STRING("-25.0% OPEN", text);
+    const auto faultLow = CurrentLoop::evaluate(milliampsDc(2.0), settings);
+    TEST_ASSERT_TRUE(CurrentLoop::formatMapped(faultLow, settings, "FAULT LO", text, sizeof text));
+    TEST_ASSERT_EQUAL_STRING("-12.5% FAULT LO", text);
     // Hardware OL stays OL whatever NE43 says.
     TEST_ASSERT_EQUAL(int(LoopSpanState::Overload), int(CurrentLoop::evaluate(milliampsDc(0, DataStatus::Overload), settings).state));
     // NE43 is a live-zero convention: a 0-20 mA span ignores it.
@@ -266,11 +268,23 @@ void test_csv_loop_columns() {
 
     const CurrentLoopSettings f{320, 2120, LoopUnit::Fahrenheit, CurrentLoopSettings::Namur};
     TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(reading, false, line, sizeof line, &f));
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, std::string(line).find(",0,0,0,50,122,\"°F\",in_span\r\n"), line);
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, std::string(line).find(",0,0,0,50.0,122.0,\"°F\",in_span\r\n"), line);
 
-    const auto open = milliampsDc(0.0);
-    TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(open, false, line, sizeof line, &f));
-    TEST_ASSERT_NOT_EQUAL(std::string::npos, std::string(line).find(",-25,-13,\"°F\",open\r\n"));
+    // An open loop (NAMUR NE43): the state alone, also with the meter's residual microamps.
+    for (const double ma : {0.0, 0.001}) {
+        TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(milliampsDc(ma), false, line, sizeof line, &f));
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, std::string(line).find(",0,0,0,,,,open\r\n"), line);
+    }
+
+    // Without NAMUR the same 1 uA reads below the span, at the screen's resolution (not -24.9938).
+    const CurrentLoopSettings plainF{320, 2120, LoopUnit::Fahrenheit, 0};
+    TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(milliampsDc(0.001), false, line, sizeof line, &plainF));
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, std::string(line).find(",-25.0,-13.0,\"°F\",low\r\n"), line);
+
+    // Whole units: the value without a decimal; a hair under 4 mA rounds to 0.0 %, not -0.0.
+    CurrentLoopSettings ppm{0, 20000, LoopUnit::Ppm, CurrentLoopSettings::WholeNumbers};
+    TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(milliampsDc(3.9999), false, line, sizeof line, &ppm));
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(std::string::npos, std::string(line).find(",0.0,0,\"ppm\",low\r\n"), line);
 
     const auto ol = milliampsDc(0.0, DataStatus::Overload);
     TEST_ASSERT_GREATER_THAN_UINT(0, Csv::dmm(ol, false, line, sizeof line, &f));

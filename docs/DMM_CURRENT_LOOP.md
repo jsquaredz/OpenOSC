@@ -7,8 +7,8 @@ kW and so on). It is a view of the mA DC reading. The meter measures exactly as 
 
 ## Selecting the mode
 
-With the meter on its current input, press **F4** until the function sign shows **4-20**. The order is
-mA DC, mA AC, then 4-20. The mode is saved like any other function and comes back after a restart.
+With the meter on its current input, press **F4** until the function sign shows **4-20mA** (**0-20mA**
+with the 0-20 mA input span). The order is mA DC, mA AC, then the loop. The mode is saved like any other function and comes back after a restart.
 
 ## The screen
 
@@ -23,7 +23,7 @@ A state tag follows the secondary value when the current is outside the span:
 | --- | --- | --- |
 | `LOW` | below 4 mA | Below the span, for example zero drift. |
 | `HIGH` | above 20 mA | Above the span. |
-| `OPEN` | below 1.0 mA | NAMUR NE43 only: no current, for example a broken wire, a blown fuse or no loop supply. |
+| `OPEN` | below 1.0 mA | NAMUR NE43 only: no current, for example a broken wire, a blown fuse or no loop supply. `OPEN` shows alone, without a value or percentage, and the digits stay in mA. |
 | `FAULT LO` | 1.0 to 3.6 mA | NAMUR NE43 only: the transmitter signals a fault. With NE43, `LOW` covers 3.6 to 4 mA. |
 | `FAULT HI` | 21.0 mA and above | NAMUR NE43 only: the transmitter signals a fault. With NE43, `HIGH` covers 20 to 21 mA. |
 
@@ -56,12 +56,13 @@ The DMM menu row shows the span, for example `-40..100 °C`.
 
 | Column | Content |
 | --- | --- |
-| `loop_percent` | The input span's percentage, before the transfer function. |
-| `loop_value` | The mapped value, to 0.0001. |
+| `loop_percent` | The input span's percentage, before the transfer function, to 0.1 as on the screen. |
+| `loop_value` | The mapped value at the **Resolution** setting (0.1 or whole units), as on the screen. |
 | `loop_unit` | The unit, quoted, or empty. |
 | `loop_state` | `in_span`, `low`, `high`, `open`, `fault_low`, `fault_high` or `overload`. |
 
-The columns are filled while the 4-20 mA mode shows, and empty in every other function. `value_si` keeps
+The columns are filled while the 4-20 mA mode shows, and empty in every other function. With the loop
+`open`, only `loop_state` is filled. `value_si` keeps
 the current in amperes as before.
 
 ## Remote control

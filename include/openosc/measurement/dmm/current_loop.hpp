@@ -106,6 +106,9 @@ struct CurrentLoopReading {
     double percent = 0; // The input span's percentage (can be < 0 or > 100 outside the span).
     double mapped = 0;  // Mapped onto [settings.low(), settings.high()], linear or square root.
     bool valid() const { return state != LoopSpanState::Unknown && state != LoopSpanState::Overload; }
+    // NAMUR NE43 OPEN: nothing drives the loop, so the mapped value and percentage mean nothing. The
+    // screen shows the tag alone and the CSV log leaves the values empty (GitHub #276 feedback).
+    bool open() const { return state == LoopSpanState::Open; }
 };
 
 class CurrentLoop {
@@ -122,6 +125,8 @@ public:
     // (passed by the caller so core measurement code stays independent of i18n): "50.0%", "72.5 °F LOW".
     static bool formatMapped(const CurrentLoopReading &reading, const CurrentLoopSettings &settings,
                              const char *tag, char *output, size_t capacity);
+    // The input span's percentage at the screen's resolution, without the sign ("50.0").
+    static bool formatPercentNumber(const CurrentLoopReading &reading, char *output, size_t capacity);
     // The input span's percentage (e.g. "50.0%"), useful alongside a custom engineering mapping.
     static bool formatPercent(const CurrentLoopReading &reading, char *output, size_t capacity);
 };
