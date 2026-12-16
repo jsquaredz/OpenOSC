@@ -47,10 +47,10 @@ struct IdleSettings {
         return dim && off && backlight && unsigned(wake)<WakeCount;
     }
     uint32_t dimmedBrightness(uint32_t brightness) const { return dimPercent<brightness ? dimPercent : brightness; }
-    // Whether the key that ends the sleep only wakes (InputService::wake takes its stroke): only when
-    // the screen it was pressed on is dark, the idle level in force being 0. A visible idle
-    // backlight (5..25 %, or the working brightness below it) wakes and the key acts as usual.
-    bool wakeTakesKey(bool dimmed,uint32_t brightness) const { return dimmed && dimmedBrightness(brightness)==0; }
+    // Whether the key that ends the sleep only wakes (InputService::wake takes its stroke): whenever
+    // the backlight is at its idle level, dark or dimmed (GitHub #388). A key pressed to see the
+    // screen again never also changes a setting; the next press acts.
+    bool wakeTakesKey(bool dimmed) const { return dimmed; }
 };
 class IdlePolicy {
 public:

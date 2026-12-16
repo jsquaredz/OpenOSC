@@ -1,4 +1,4 @@
-// The backlight timeout's choices (GitHub #436).
+// The backlight timeout's choices (GitHub #436) and the key that wakes it (GitHub #388).
 #include "openosc/platform/idle_policy.hpp"
 #include <initializer_list>
 #include <unity.h>
@@ -30,9 +30,20 @@ void test_saved_for_older_builds_as_their_longest() {
     TEST_ASSERT_EQUAL_UINT32(120, IdleSettings::savedBacklight(1800));
 }
 
+// Dark or at a visible idle level, the key that wakes the backlight only wakes it.
+void test_wake_key_only_wakes_at_any_idle_level() {
+    for (uint32_t dim : IdleSettings::DimLevels) {
+        IdleSettings settings;
+        settings.dimPercent = dim;
+        TEST_ASSERT_TRUE(settings.wakeTakesKey(true));
+        TEST_ASSERT_FALSE(settings.wakeTakesKey(false));
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_minutes_are_offered_and_time_out);
     RUN_TEST(test_saved_for_older_builds_as_their_longest);
+    RUN_TEST(test_wake_key_only_wakes_at_any_idle_level);
     return UNITY_END();
 }
