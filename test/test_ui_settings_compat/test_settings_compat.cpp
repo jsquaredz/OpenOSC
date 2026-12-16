@@ -90,6 +90,35 @@ void test_current_loop_is_written_for_older_builds() {
     TEST_ASSERT_EQUAL_UINT32(loop, proto.meterFunction);
 }
 
+// Backlight timeouts in minutes (GitHub #436) are written as 120 s, the longest that builds before
+// them offer (they refuse a file with any other), and exactly under backlight_timeout_exact_s.
+void test_long_backlight_timeout_is_written_for_older_builds() {
+    Preferences prefs = changed();
+    prefs.idle.backlightSeconds = 600;
+    const auto json = encode(prefs);
+    TEST_ASSERT_TRUE(json.find("\"backlight_timeout_s\": 120") != std::string::npos);
+    TEST_ASSERT_TRUE(json.find("\"backlight_timeout_exact_s\": 600") != std::string::npos);
+    const auto read = parse(json);
+    assertKept(read);
+    TEST_ASSERT_EQUAL_UINT32(600, read.idle.backlightSeconds);
+    // What an older build takes from it: 120 s.
+    const auto older = parse(replaced(json, "\"backlight_timeout_exact_s\"", "\"backlight_timeout_exact_\""));
+    TEST_ASSERT_EQUAL_UINT32(120, older.idle.backlightSeconds);
+    // An older editor changed the timeout and left the exact key: its choice stands.
+    const auto edited = parse(replaced(json, "\"backlight_timeout_s\": 120", "\"backlight_timeout_s\": 30"));
+    TEST_ASSERT_EQUAL_UINT32(30, edited.idle.backlightSeconds);
+    // A newer build's timeout that this one does not offer: 120 s, the rest of the file kept.
+    const auto newer = parse(replaced(json, "\"backlight_timeout_exact_s\": 600", "\"backlight_timeout_exact_s\": 3600"));
+    assertKept(newer);
+    TEST_ASSERT_EQUAL_UINT32(120, newer.idle.backlightSeconds);
+    // Up to 120 s: the plain key alone, as before.
+    prefs.idle.backlightSeconds = 120;
+    TEST_ASSERT_TRUE(encode(prefs).find("backlight_timeout_exact_s") == std::string::npos);
+    Preferences refused;
+    const auto wrong = replaced(json, "\"backlight_timeout_exact_s\": 600", "\"backlight_timeout_exact_s\": \"600\"");
+    TEST_ASSERT_FALSE(PreferencesJson::parse(wrong.data(), wrong.size(), refused));
+}
+
 void test_wrong_type_still_refuses_the_file() {
     Preferences prefs;
     const auto json = replaced(encode(changed()), "\"function\": \"resistance\"", "\"function\": 7");
@@ -101,6 +130,7 @@ int main() {
     RUN_TEST(test_unknown_base_function_is_rejected);
     RUN_TEST(test_stale_extension_cannot_override_the_base_function);
     RUN_TEST(test_current_loop_is_written_for_older_builds);
+    RUN_TEST(test_long_backlight_timeout_is_written_for_older_builds);
     RUN_TEST(test_wrong_type_still_refuses_the_file);
     return UNITY_END();
 }
